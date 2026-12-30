@@ -13,6 +13,9 @@ export interface HitEvent {
   judgment: JudgmentType;
   isHoldTail?: boolean;
   isHoldDrop?: boolean;
+  x?: number;
+  y?: number;
+  isSliderTick?: boolean;
 }
 
 export interface ReplayEvent {

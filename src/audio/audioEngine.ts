@@ -88,7 +88,7 @@ export class AudioEngine {
     const clamped = Math.max(0.5, Math.min(2.0, rate));
     if (this.playing && this.ctx) {
       this.startOffsetSec = this.getCurrentTimeSec();
-      this.startCtxTime = this.ctx.currentTime;
+      this.startCtxTime = Math.max(this.startCtxTime, this.ctx.currentTime);
     }
     this.rate = clamped;
     if (this.source && this.ctx) {
@@ -119,7 +119,7 @@ export class AudioEngine {
     return this.buffer ? this.buffer.duration * 1000 : 0;
   }
 
-  play(offsetMs = 0, rate = 1.0, fadeInMs = 0): void {
+  play(offsetMs = 0, rate = 1.0, fadeInMs = 0, startDelaySec = 0): void {
     if (!this.buffer) return;
     this.previewRequestId++;
     this.pendingPreviewSeekMs = null;
@@ -127,21 +127,22 @@ export class AudioEngine {
     this.stopSource();
     this.rate = Math.max(0.5, Math.min(2.0, rate));
     const offsetSec = Math.max(0, Math.min(this.buffer.duration - 0.01, offsetMs / 1000));
+    const delaySec = Math.max(0, startDelaySec);
+    const scheduledStart = ctx.currentTime + delaySec;
     const src = ctx.createBufferSource();
     src.buffer = this.buffer;
     src.playbackRate.value = this.rate;
     src.connect(this.musicGain!);
     if (fadeInMs > 0) {
-      const t = ctx.currentTime;
-      this.musicGain!.gain.cancelScheduledValues(t);
-      this.musicGain!.gain.setValueAtTime(0.0001, t);
-      this.musicGain!.gain.linearRampToValueAtTime(this.musicVol, t + fadeInMs / 1000);
+      this.musicGain!.gain.cancelScheduledValues(ctx.currentTime);
+      this.musicGain!.gain.setValueAtTime(0.0001, scheduledStart);
+      this.musicGain!.gain.linearRampToValueAtTime(this.musicVol, scheduledStart + fadeInMs / 1000);
     } else {
       this.applyVolumes();
     }
-    src.start(0, offsetSec);
+    src.start(scheduledStart, offsetSec);
     this.source = src;
-    this.startCtxTime = ctx.currentTime;
+    this.startCtxTime = scheduledStart;
     this.startOffsetSec = offsetSec;
     this.pausedOffsetSec = offsetSec;
     this.playing = true;
@@ -253,7 +254,7 @@ export class AudioEngine {
   getCurrentTimeSec(): number {
     if (!this.playing || !this.ctx) return this.pausedOffsetSec;
     if (this.isPreview) return this.getPreviewTimeMs() / 1000;
-    return this.startOffsetSec + (this.ctx.currentTime - this.startCtxTime) * this.rate;
+    return Math.max(0, this.startOffsetSec + Math.max(0, this.ctx.currentTime - this.startCtxTime) * this.rate);
   }
 
   getCurrentTimeMs(): number { return this.getCurrentTimeSec() * 1000; }

@@ -276,3 +276,14 @@ def test_generate_both_modes_via_api(tmp_path: Path, monkeypatch):
     for mode in ("mania", "standard"):
         stars = [d["stars"] for d in diffs if d["mode"] == mode]
         assert stars == sorted(stars)
+        assert all("BeatSync v2" in d["engine"] for d in diffs if d["mode"] == mode)
+
+
+def test_upgrade_neural_endpoint_validation(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "lib")
+    config.ensure_dirs()
+    client = TestClient(backend_app.app)
+    r_bad = client.post("/api/library/..%2Fescape/upgrade-neural")
+    assert r_bad.status_code in (400, 404)
+    r_missing = client.post("/api/library/nonexistent-song/upgrade-neural")
+    assert r_missing.status_code == 404

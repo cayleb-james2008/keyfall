@@ -2,28 +2,23 @@ import type { GameMode, SongSummary } from '../types/beatmap';
 import type { SkinConfig } from '../types/skin';
 
 export interface BackendHealth {
-  online: boolean;
-  aiEngine?: string;
-  device?: string;
-  neuralAvailable?: boolean;
-  version?: string;
+  online: boolean; aiEngine?: string; device?: string; neuralAvailable?: boolean; version?: string;
 }
-
 export interface JobEvent {
-  stage: string;
-  progress: number; // 0..100
-  message: string;
-  songId?: string;
-  error?: string;
-  done?: boolean;
+  stage: string; progress: number; message: string; songId?: string; error?: string; done?: boolean;
 }
-
 export interface GenerateMapRequest {
-  url?: string;
-  targetModes: GameMode[];
-  difficulties: string[];
-  stylePreset: string;
-  engine: 'neural' | 'dsp';
+  url?: string; targetModes: GameMode[]; difficulties: string[]; stylePreset: string; engine: 'neural' | 'dsp';
+}
+export interface ChartRatingReport {
+  valid: boolean; mode: string; stars: number; effectiveStars: number; objectCount: number; lnCount: number;
+  durationMs: number; laneEntropy: number; intervalDiversity: number; chordBalance: number;
+  coverageRatio: number; jackSpamRatio: number; integrityScore: number; baseYieldPerMin: number;
+  flags: string[]; issues: string[];
+}
+export interface SaveCustomChartResponse {
+  songId: string; diffId: string; difficulty: Record<string, unknown>;
+  rating: ChartRatingReport; meta: Record<string, unknown>;
 }
 
 const API_BASE = '/api';
@@ -63,14 +58,10 @@ export async function checkHealth(): Promise<BackendHealth> {
 
 export async function loadStarterSongs(): Promise<SongSummary[]> {
   try {
-    const raw = await fetchJson<{ songs?: SongSummary[] } | SongSummary[]>(
-      '/starter-songs/manifest.json'
-    );
+    const raw = await fetchJson<{ songs?: SongSummary[] } | SongSummary[]>('/starter-songs/manifest.json');
     const list = Array.isArray(raw) ? raw : Array.isArray(raw.songs) ? raw.songs : [];
     return list.map(normalizeSong);
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
 export async function loadLibrary(): Promise<{ songs: SongSummary[]; backendOnline: boolean }> {
@@ -79,14 +70,9 @@ export async function loadLibrary(): Promise<{ songs: SongSummary[]; backendOnli
     const raw = await fetchJson<{ songs?: SongSummary[] } | SongSummary[]>(`${API_BASE}/library`, {
       signal: AbortSignal.timeout(3500),
     });
-    const remote = (Array.isArray(raw) ? raw : Array.isArray(raw.songs) ? raw.songs : []).map(
-      normalizeSong
-    );
+    const remote = (Array.isArray(raw) ? raw : Array.isArray(raw.songs) ? raw.songs : []).map(normalizeSong);
     const seen = new Set(remote.map((s) => s.id));
-    return {
-      songs: [...remote, ...starters.filter((s) => !seen.has(s.id))],
-      backendOnline: true,
-    };
+    return { songs: [...remote, ...starters.filter((s) => !seen.has(s.id))], backendOnline: true };
   } catch {
     return { songs: starters, backendOnline: false };
   }
@@ -124,27 +110,15 @@ function normalizeSong(s: SongSummary): SongSummary {
       cs: Number(dr.cs ?? 4),
       hp: Number(dr.hp ?? 6),
       peakNps: Number(dr.peakNps ?? dr.peak_nps ?? 0),
-      osuUrl: String(
-        dr.osuUrl ??
-          dr.osu_url ??
-          dr.beatmapUrl ??
-          dr.beatmap_url ??
-          `${API_BASE}/library/${s.id}/beatmap/${dr.id}`
-      ),
+      osuUrl: String(dr.osuUrl ?? dr.osu_url ?? dr.beatmapUrl ?? dr.beatmap_url ?? `${API_BASE}/library/${s.id}/beatmap/${dr.id}`),
       engine: dr.engine ? String(dr.engine) : undefined,
     };
   });
   return {
-    id: String(raw.id),
-    title: String(raw.title ?? 'Untitled'),
-    artist: String(raw.artist ?? 'Unknown Artist'),
+    id: String(raw.id), title: String(raw.title ?? 'Untitled'), artist: String(raw.artist ?? 'Unknown Artist'),
     source: (raw.source as SongSummary['source']) ?? 'starter',
     sourceUrl: (raw.sourceUrl ?? raw.source_url) as string | undefined,
-    bpm: Number(raw.bpm ?? 120),
-    lengthMs: length,
-    previewTimeMs: preview,
-    audioUrl,
-    coverUrl,
+    bpm: Number(raw.bpm ?? 120), lengthMs: length, previewTimeMs: preview, audioUrl, coverUrl,
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : undefined,
     difficulties: diffs,
   };
@@ -207,12 +181,7 @@ export function subscribeJobEvents(
 ): () => void {
   const es = new EventSource(`${API_BASE}/jobs/${encodeURIComponent(jobId)}/events`);
   let closed = false;
-  const safeClose = () => {
-    if (!closed) {
-      closed = true;
-      es.close();
-    }
-  };
+  const safeClose = () => { if (!closed) { closed = true; es.close(); } };
   es.onmessage = (msg) => {
     try {
       const data = JSON.parse(msg.data) as Record<string, unknown>;
@@ -226,14 +195,7 @@ export function subscribeJobEvents(
       const error = isErr ? String(data.error ?? message) : undefined;
       const songId = (data.songId ?? data.song_id) as string | undefined;
       const done = Boolean(
-        !isErr &&
-          (data.done ||
-            status === 'done' ||
-            status === 'complete' ||
-            status === 'completed' ||
-            stageLower === 'done' ||
-            stageLower === 'complete' ||
-            stageLower === 'completed')
+        !isErr && (data.done || ['done', 'complete', 'completed'].includes(status) || ['done', 'complete', 'completed'].includes(stageLower))
       );
       if (done || isErr) safeClose();
       onEvent({ stage, progress: done ? 100 : progress, message, songId, error, done });
@@ -276,4 +238,34 @@ export async function importOskFile(file: File): Promise<Partial<SkinConfig>> {
 
 export function getExportOszUrl(songId: string): string {
   return `${API_BASE}/library/${encodeURIComponent(songId)}/export.osz`;
+}
+
+export async function upgradeSongToNeural(songId: string): Promise<{ jobId: string }> {
+  const data = await fetchJson<{ job_id?: string; jobId?: string }>(
+    `${API_BASE}/library/${encodeURIComponent(songId)}/upgrade-neural`,
+    { method: 'POST' }
+  );
+  const jobId = data.jobId ?? data.job_id;
+  if (!jobId) throw new Error('Backend did not return a job ID');
+  return { jobId };
+}
+
+export async function rateCustomChart(osuText: string, durationMs?: number): Promise<ChartRatingReport> {
+  return fetchJson<ChartRatingReport>(`${API_BASE}/charts/rate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ osuText, durationMs }),
+  });
+}
+
+export async function saveCustomChart(
+  songId: string,
+  version: string,
+  osuText: string
+): Promise<SaveCustomChartResponse> {
+  return fetchJson<SaveCustomChartResponse>(`${API_BASE}/charts/save-custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ songId, version, osuText }),
+  });
 }

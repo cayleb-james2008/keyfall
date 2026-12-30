@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DifficultyStats, GameMode, ModFlags, ParsedBeatmap, SongSummary } from './types/beatmap';
-import type { GameResult, GradeType } from './types/replay';
+import type { GameResult } from './types/replay';
 import type { HitsoundPackId, NoteShape, SkinConfig } from './types/skin';
+import type { BuilderRating } from './builder/builderTypes';
+import type { EraNumber } from './incremental/types';
+import { useCircuitStore } from './incremental/circuitStore';
 import { audioEngine } from './audio/audioEngine';
 import { computeDifficultyStats } from './core/difficultyStats';
 import { parseOsu } from './core/osuParser';
@@ -11,23 +14,36 @@ import { useKeyfallStore } from './state/store';
 import { checkHealth, fetchBeatmapText, loadLibrary, type BackendHealth } from './api/client';
 import { SongSelect } from './ui/SongSelect';
 import { GameplayView } from './ui/GameplayView';
-import { ResultsView } from './ui/ResultsView';
+import { ResultsView, type CircuitRewardSummary } from './ui/ResultsView';
+import { CircuitHubView } from './ui/CircuitHubView';
+import { ChartBuilderView } from './ui/ChartBuilderView';
+import { CutsceneOverlay } from './ui/CutsceneOverlay';
 import { AiMapModal } from './ui/AiMapModal';
 import { SkinForgeModal } from './ui/SkinForgeModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { useGameplayController, type GameplaySession } from './ui/useGameplayController';
 import { applySettingsPatch, useBridgeAndKeys } from './ui/useBridgeAndKeys';
-import { buildPreviewBeatmapData } from './ui/format';
+import { computeBestGrades, useCircuitLoop, type CustomPlayMeta } from './ui/useCircuitLoop';
+import { OfflineCatchupToast, type StudioView } from './ui/TopbarCircuitPill';
+import { buildPreviewBeatmapData, keyCodeToLabel, scrollSpeedToMs } from './ui/format';
+import './styles/circuit.css';
+import './styles/gameNav.css';
 
 type Phase = 'menu' | 'playing' | 'paused' | 'results';
 interface CachedBeatmap { parsed: ParsedBeatmap; stats: DifficultyStats; }
 
 export function App() {
   const store = useKeyfallStore();
+  const circuit = useCircuitLoop();
+  const circuitUpgrades = useCircuitStore((s) => s.upgrades);
+  const circuitCores = useCircuitStore((s) => s.cores);
   const beatmapCacheRef = useRef<Map<string, CachedBeatmap>>(new Map());
+  const customMetaRef = useRef<CustomPlayMeta | null>(null);
+  const toastTimerRef = useRef<number>(0);
 
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [health, setHealth] = useState<BackendHealth>({ online: false });
+  const [activeView, setActiveView] = useState<StudioView>('play');
   const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
   const [selectedDiffId, setSelectedDiffId] = useState<string | null>(null);
   const [modeFilter, setModeFilter] = useState<'all' | GameMode>('all');
@@ -39,6 +55,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('menu');
   const [session, setSession] = useState<GameplaySession | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
+  const [rewardSummary, setRewardSummary] = useState<CircuitRewardSummary | null>(null);
   const [offsetToast, setOffsetToast] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [skinOpen, setSkinOpen] = useState(false);
@@ -46,72 +63,66 @@ export function App() {
 
   const allSkins = useMemo(() => [...SKIN_PRESETS, ...store.customSkins], [store.customSkins]);
   const activeSkin: SkinConfig = allSkins.find((s) => s.id === store.activeSkinId) ?? SKIN_PRESETS[0];
+  const gameplayModifiers = useMemo(() => useCircuitStore.getState().getGameplayModifiers(), [circuitUpgrades, circuitCores]);
+
+  const showToast = useCallback((msg: string) => {
+    window.clearTimeout(toastTimerRef.current); setOffsetToast(msg);
+    toastTimerRef.current = window.setTimeout(() => setOffsetToast(null), 1200);
+  }, []);
+  const handleChangeView = useCallback((next: StudioView) => { if (next !== 'play') audioEngine.stop(); setActiveView(next); }, []);
 
   const refreshLibrary = useCallback(async (focusSongId?: string) => {
     const [h, lib] = await Promise.all([checkHealth(), loadLibrary()]);
-    setHealth(h);
-    setSongs(lib.songs);
+    setHealth(h); setSongs(lib.songs);
     if (focusSongId) {
       const target = lib.songs.find((s) => s.id === focusSongId);
-      if (target) {
-        setSelectedSongId(target.id);
-        setSelectedDiffId(target.difficulties[0]?.id ?? null);
-        return;
-      }
+      if (target) { setSelectedSongId(target.id); setSelectedDiffId(target.difficulties[0]?.id ?? null); return; }
     }
     setSelectedSongId((prev) => {
       if (prev && lib.songs.some((s) => s.id === prev)) return prev;
-      const first = lib.songs[0];
-      if (first) setSelectedDiffId(first.difficulties[0]?.id ?? null);
+      const first = lib.songs[0]; if (first) setSelectedDiffId(first.difficulties[0]?.id ?? null);
       return first?.id ?? null;
     });
   }, []);
-
   useEffect(() => { void refreshLibrary(); }, [refreshLibrary]);
+
+  const handleSongUpgraded = useCallback((songId: string) => {
+    for (const key of Array.from(beatmapCacheRef.current.keys())) if (key.includes(`/library/${songId}/`)) beatmapCacheRef.current.delete(key);
+    void refreshLibrary(songId);
+  }, [refreshLibrary]);
 
   const selectedSong = songs.find((s) => s.id === selectedSongId) ?? songs[0] ?? null;
   const selectedDiff =
     selectedSong?.difficulties.find((d) => d.id === selectedDiffId) ??
     (modeFilter !== 'all' ? selectedSong?.difficulties.find((d) => d.mode === modeFilter) : undefined) ??
-    selectedSong?.difficulties[0] ??
-    null;
+    selectedSong?.difficulties[0] ?? null;
 
   useEffect(() => {
-    if (!selectedSong || !selectedDiff || phase !== 'menu') return;
+    if (!selectedSong || !selectedDiff || phase !== 'menu' || activeView !== 'play') return;
     const cached = beatmapCacheRef.current.get(selectedDiff.osuUrl);
-    if (cached) {
-      setParsedPreview(cached.parsed);
-      setStats(cached.stats);
-      return;
-    }
+    if (cached) { setParsedPreview(cached.parsed); setStats(cached.stats); return; }
     let active = true;
     void fetchBeatmapText(selectedDiff.osuUrl)
       .then((text) => {
         if (!active) return;
-        const parsed = parseOsu(text);
-        const computedStats = computeDifficultyStats(parsed);
+        const parsed = parseOsu(text); const computedStats = computeDifficultyStats(parsed);
         beatmapCacheRef.current.set(selectedDiff.osuUrl, { parsed, stats: computedStats });
-        setParsedPreview(parsed);
-        setStats(computedStats);
+        setParsedPreview(parsed); setStats(computedStats);
       })
       .catch(() => { if (active) { setParsedPreview(null); setStats(null); } });
     return () => { active = false; };
-  }, [selectedSong, selectedDiff, phase]);
+  }, [selectedSong, selectedDiff, phase, activeView]);
 
   useEffect(() => {
-    if (!selectedSong || phase !== 'menu') return;
+    if (!selectedSong || phase !== 'menu' || activeView !== 'play') return;
     const startMs = selectedSong.previewTimeMs || 15000;
     setPreviewTimeMs(startMs);
     if (previewMuted) { audioEngine.stop(); return; }
     audioEngine.setVolumes(store.masterVolume, store.musicVolume * 0.65, false);
     void audioEngine.playPreview(selectedSong.audioUrl, startMs);
-  }, [selectedSong?.id, selectedSong?.audioUrl, selectedSong?.previewTimeMs, phase, previewMuted, store.masterVolume, store.musicVolume]);
+  }, [selectedSong?.id, selectedSong?.audioUrl, selectedSong?.previewTimeMs, phase, activeView, previewMuted, store.masterVolume, store.musicVolume]);
 
-  const handleSeekPreview = useCallback((timeMs: number) => {
-    setPreviewTimeMs(timeMs);
-    audioEngine.seekPreview(timeMs);
-  }, []);
-
+  const handleSeekPreview = useCallback((timeMs: number) => { setPreviewTimeMs(timeMs); audioEngine.seekPreview(timeMs); }, []);
   const handleModeFilter = useCallback((nextMode: 'all' | GameMode) => {
     setModeFilter(nextMode);
     if (nextMode === 'all' || !selectedSong) return;
@@ -119,7 +130,7 @@ export function App() {
     if (match) setSelectedDiffId(match.id);
   }, [selectedSong]);
 
-  const startSong = useCallback(async (songId: string, diffId?: string, auto = false): Promise<boolean> => {
+  const startSong = useCallback(async (songId: string, diffId?: string, auto = false, keepRival = false): Promise<boolean> => {
     const song = songs.find((s) => s.id === songId);
     const diff = song?.difficulties.find((d) => d.id === diffId) ?? song?.difficulties[0];
     if (!song || !diff) return false;
@@ -127,172 +138,155 @@ export function App() {
       const cached = beatmapCacheRef.current.get(diff.osuUrl);
       const beatmap = cached ? cached.parsed : parseOsu(await fetchBeatmapText(diff.osuUrl));
       if (!cached) beatmapCacheRef.current.set(diff.osuUrl, { parsed: beatmap, stats: computeDifficultyStats(beatmap) });
-      const mods: ModFlags = auto ? { ...store.mods, auto: true } : { ...store.mods };
-      setSession({ song, diffId: diff.id, diffName: diff.name, beatmap, mods });
-      setResult(null);
-      setPhase('playing');
+      if (!keepRival) circuit.clearRivalChallenge();
+      customMetaRef.current = null;
+      setSession({ song, diffId: diff.id, diffName: diff.name, beatmap, mods: auto ? { ...store.mods, auto: true } : { ...store.mods } });
+      setResult(null); setRewardSummary(null); setPhase('playing');
       return true;
     } catch { return false; }
-  }, [songs, store.mods]);
+  }, [songs, store.mods, circuit.clearRivalChallenge]);
+
+  const handleChallengeRival = useCallback((era: EraNumber, overrideSongId?: string | null) => {
+    void circuit.startRivalChallenge(era, songs, selectedSong, selectedDiff, startSong, overrideSongId);
+  }, [circuit.startRivalChallenge, songs, selectedSong, selectedDiff, startSong]);
+
+  const handleSaveAndPlayCustom = useCallback((songId: string, diffId: string, version: string, osuText: string, rating: BuilderRating) => {
+    const prep = circuit.prepareCustomSession(songs, songId, diffId, version, osuText, rating, store.mods);
+    if (!prep) return;
+    circuit.clearRivalChallenge(); customMetaRef.current = prep.customMeta;
+    setSession(prep.session); setResult(null); setRewardSummary(null); setPhase('playing');
+    if (prep.session.song.source !== 'starter') void refreshLibrary(songId);
+  }, [circuit.prepareCustomSession, circuit.clearRivalChallenge, songs, store.mods, refreshLibrary]);
+
+  const retrySession = useCallback((auto = false) => {
+    if (!session) return;
+    if (customMetaRef.current?.diffId === session.diffId) {
+      setSession({ ...session, mods: auto ? { ...store.mods, auto: true } : { ...store.mods } });
+      setResult(null); setRewardSummary(null); setPhase('playing'); return;
+    }
+    void startSong(session.song.id, session.diffId, auto, circuit.rivalBossEra !== null && !auto);
+  }, [session, store.mods, startSong, circuit.rivalBossEra]);
 
   const handleAdjustOffset = useCallback((deltaMs: number) => {
     const next = Math.max(-250, Math.min(250, store.audioOffsetMs + deltaMs));
-    store.setAudioOffsetMs(next);
-    setOffsetToast(`Offset: ${next >= 0 ? `+${next}` : next} ms`);
-    window.setTimeout(() => setOffsetToast(null), 1200);
-  }, [store]);
-
+    store.setAudioOffsetMs(next); showToast(`Offset: ${next >= 0 ? `+${next}` : next} ms`);
+  }, [store, showToast]);
   const handleAdjustScrollSpeed = useCallback((delta: number) => {
     const next = Math.max(10, Math.min(40, store.scrollSpeed + delta));
-    store.setScrollSpeed(next);
-    setOffsetToast(`Scroll Speed: ${next}`);
-    window.setTimeout(() => setOffsetToast(null), 1200);
-  }, [store]);
+    store.setScrollSpeed(next); showToast(`Scroll Speed: ${next} (~${scrollSpeedToMs(next)} ms)`);
+  }, [store, showToast]);
 
   const controller = useGameplayController({
     session: phase === 'playing' || phase === 'paused' ? session : null,
-    skin: activeSkin,
-    keybinds: store.keybinds,
-    scrollSpeed: store.scrollSpeed,
-    upscroll: store.upscroll,
-    laneCoverPct: store.laneCoverPct,
-    bgDimPct: store.bgDimPct,
-    audioOffsetMs: store.audioOffsetMs,
-    masterVolume: store.masterVolume,
-    musicVolume: store.musicVolume,
-    hitsoundVolume: store.hitsoundVolume,
-    reduceMotion: store.reduceMotion,
-    paused: phase === 'paused',
-    audioEngine,
-    onFinish: (res) => { store.recordResult(res); setResult(res); setPhase('results'); },
+    skin: activeSkin, keybinds: store.keybinds, stdKeybinds: store.stdKeybinds,
+    scrollSpeed: store.scrollSpeed, upscroll: store.upscroll, laneCoverPct: store.laneCoverPct,
+    bgDimPct: store.bgDimPct, audioOffsetMs: store.audioOffsetMs, masterVolume: store.masterVolume,
+    musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume, reduceMotion: store.reduceMotion,
+    paused: phase === 'paused', audioEngine, gameplayModifiers, rivalBoss: circuit.rivalBoss,
+    onLivePulse: (amt) => { if (!session?.mods.auto) useCircuitStore.getState().addLivePulse(amt); },
+    onRivalBroken: (era) => { if (!session?.mods.auto) circuit.handleRivalBroken(era); },
+    onFinish: (res) => {
+      store.recordResult(res);
+      if (session) {
+        const diff = session.song.difficulties.find((d) => d.id === session.diffId) ?? null;
+        const cm = customMetaRef.current?.diffId === session.diffId ? customMetaRef.current : null;
+        const isCustom = Boolean(cm) || diff?.engine === 'Custom Builder' || session.diffId.startsWith('custom-');
+        setRewardSummary(circuit.handlePlayFinished(res, session.song, diff, isCustom, cm, controller.liveHudRef.current.liveRunPulse));
+      }
+      setResult(res); setPhase('results');
+    },
     onTogglePause: () => setPhase((p) => (p === 'playing' ? 'paused' : p === 'paused' ? 'playing' : p)),
-    onRetry: () => { if (session) void startSong(session.song.id, session.diffId, session.mods.auto); },
-    onAdjustOffset: handleAdjustOffset,
-    onAdjustScrollSpeed: handleAdjustScrollSpeed,
+    onSetPaused: (p) => setPhase((cur) => (cur === 'playing' || cur === 'paused' ? (p ? 'paused' : 'playing') : cur)),
+    onRetry: () => retrySession(Boolean(session?.mods.auto)),
+    onAdjustOffset: handleAdjustOffset, onAdjustScrollSpeed: handleAdjustScrollSpeed,
   });
 
   useBridgeAndKeys({
-    phase, session, activeSkinId: activeSkin.id, aiOpen, skinOpen, settingsOpen, selectedSong,
-    selectedDiffId: selectedDiff?.id ?? null, fpsRef: controller.fpsRef, jitterRef: controller.jitterRef,
-    clockRef: controller.clockRef, getLiveSnapshot: controller.getLiveSnapshot, triggerKey: controller.triggerKey,
+    phase, session, activeSkinId: activeSkin.id,
+    aiOpen: aiOpen || activeView !== 'play' || circuit.activeCutsceneEra !== null,
+    skinOpen, settingsOpen, selectedSong, selectedDiffId: selectedDiff?.id ?? null,
+    fpsRef: controller.fpsRef, jitterRef: controller.jitterRef, clockRef: controller.clockRef,
+    getLiveSnapshot: controller.getLiveSnapshot, triggerKey: controller.triggerKey,
     triggerPointer: controller.triggerPointer, getUpcomingNotes: controller.getUpcomingNotes,
     setAuto: (enabled) => store.setMods({ auto: enabled }), startSong,
-    pause: () => setPhase((p) => (p === 'playing' ? 'paused' : p)),
-    resume: () => setPhase((p) => (p === 'paused' ? 'playing' : p)),
-    retry: () => { if (session) void startSong(session.song.id, session.diffId, session.mods.auto); },
+    pause: controller.pauseNow, resume: controller.resumeImmediate,
+    retry: () => retrySession(Boolean(session?.mods.auto)),
   });
 
-  const bestGrades = useMemo(() => {
-    const map: Record<string, GradeType> = {};
-    const order: GradeType[] = ['SS', 'S', 'A', 'B', 'C', 'D'];
-    Object.values(store.bestScores).forEach((entry) => {
-      const prev = map[entry.songId];
-      if (!prev || order.indexOf(entry.grade) < order.indexOf(prev)) map[entry.songId] = entry.grade;
-    });
-    return map;
-  }, [store.bestScores]);
-
-  const previewData = useMemo(
-    () => buildPreviewBeatmapData(selectedSong, selectedDiff, stats, parsedPreview),
-    [selectedSong, selectedDiff, stats, parsedPreview]
-  );
-
-  const extractSkin = useCallback(
-    (file: File, name: string, shape: NoteShape, hitsoundPack: HitsoundPackId) =>
-      buildCustomSkinFromReference({ inputs: [file], name, shape, hitsoundPack }),
-    []
-  );
+  const bestGrades = useMemo(() => computeBestGrades(store.bestScores), [store.bestScores]);
+  const previewData = useMemo(() => buildPreviewBeatmapData(selectedSong, selectedDiff, stats, parsedPreview), [selectedSong, selectedDiff, stats, parsedPreview]);
+  const stdKeyLabels = useMemo(() => store.stdKeybinds.map(keyCodeToLabel) as [string, string], [store.stdKeybinds]);
+  const settingsValues = {
+    keybinds: store.keybinds, stdKeybinds: store.stdKeybinds, scrollSpeed: store.scrollSpeed, downscroll: !store.upscroll,
+    laneCoverPct: store.laneCoverPct, bgDimPct: store.bgDimPct, audioOffsetMs: store.audioOffsetMs,
+    masterVolume: store.masterVolume, musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume, reduceMotion: store.reduceMotion,
+  };
+  const extractSkin = useCallback((file: File, name: string, shape: NoteShape, hitsoundPack: HitsoundPackId) =>
+    buildCustomSkinFromReference({ inputs: [file], name, shape, hitsoundPack }), []);
 
   return (
     <div className="app-shell">
-      {phase === 'menu' && (
+      {phase === 'menu' && activeView === 'play' && (
         <SongSelect
-          songs={songs}
-          selectedSongId={selectedSong?.id ?? null}
-          selectedDiffId={selectedDiff?.id ?? null}
-          modeFilter={modeFilter}
-          search={search}
-          mods={store.mods}
-          scrollSpeed={store.scrollSpeed}
-          activeSkinName={activeSkin.name}
-          health={health}
-          previewMuted={previewMuted}
-          previewTimeMs={previewTimeMs}
-          stats={stats}
-          bestGrades={bestGrades}
-          previewData={previewData}
-          reduceMotion={store.reduceMotion}
-          modalsOpen={aiOpen || skinOpen || settingsOpen}
+          songs={songs} selectedSongId={selectedSong?.id ?? null} selectedDiffId={selectedDiff?.id ?? null}
+          modeFilter={modeFilter} search={search} mods={store.mods} scrollSpeed={store.scrollSpeed}
+          activeSkinName={activeSkin.name} health={health} previewMuted={previewMuted}
+          previewTimeMs={previewTimeMs} stats={stats} bestGrades={bestGrades} previewData={previewData}
+          reduceMotion={store.reduceMotion} modalsOpen={aiOpen || skinOpen || settingsOpen || circuit.activeCutsceneEra !== null}
+          activeView={activeView} slottedSongIds={circuit.slottedSongIds} customSongIds={circuit.customSongIds}
+          onChangeView={handleChangeView}
           onSelectSong={(id) => {
             setSelectedSongId(id);
             const nextSong = songs.find((x) => x.id === id);
             const match = modeFilter !== 'all' ? nextSong?.difficulties.find((d) => d.mode === modeFilter) : undefined;
             setSelectedDiffId(match?.id ?? nextSong?.difficulties[0]?.id ?? null);
           }}
-          onSelectDiff={setSelectedDiffId}
-          onModeFilter={handleModeFilter}
-          onSearch={setSearch}
+          onSelectDiff={setSelectedDiffId} onModeFilter={handleModeFilter} onSearch={setSearch}
           onToggleMod={(key) => store.setMods({ [key]: !store.mods[key] } as Partial<ModFlags>)}
-          onRateChange={(rate) => store.setMods({ rate })}
-          onScrollSpeedChange={store.setScrollSpeed}
-          onResetMods={store.resetMods}
-          onSeekPreview={handleSeekPreview}
-          onTogglePreviewMute={() => setPreviewMuted((m) => !m)}
+          onRateChange={(rate) => store.setMods({ rate })} onScrollSpeedChange={store.setScrollSpeed}
+          onResetMods={store.resetMods} onSeekPreview={handleSeekPreview} onTogglePreviewMute={() => setPreviewMuted((m) => !m)}
           onPlay={(auto) => { if (selectedSong && selectedDiff) void startSong(selectedSong.id, selectedDiff.id, auto); }}
-          onOpenAiModal={() => setAiOpen(true)}
-          onOpenSkinModal={() => setSkinOpen(true)}
-          onOpenSettingsModal={() => setSettingsOpen(true)}
+          onOpenAiModal={() => setAiOpen(true)} onOpenSkinModal={() => setSkinOpen(true)}
+          onOpenSettingsModal={() => setSettingsOpen(true)} onSongUpgraded={handleSongUpgraded}
         />
       )}
-
+      {phase === 'menu' && activeView === 'circuit' && (
+        <CircuitHubView
+          songs={songs} reduceMotion={store.reduceMotion} onChangeView={handleChangeView} onOpenCutscene={circuit.openCutscene}
+          onChallengeRival={handleChallengeRival}
+          onOpenSkinModal={() => setSkinOpen(true)} onOpenSettingsModal={() => setSettingsOpen(true)}
+        />
+      )}
+      {phase === 'menu' && activeView === 'builder' && (
+        <ChartBuilderView
+          songs={songs} initialSongId={selectedSong?.id ?? null} verifiedChartIds={circuit.verifiedChartIds}
+          onSaveAndPlay={handleSaveAndPlayCustom} onChangeView={handleChangeView} onBack={() => handleChangeView('play')}
+        />
+      )}
       {(phase === 'playing' || phase === 'paused') && session && (
         <GameplayView
-          snapshot={controller.snapshot}
-          songTitle={session.song.title}
-          difficultyName={session.diffName}
-          offsetToast={offsetToast}
-          paused={phase === 'paused'}
-          canvasHostRef={controller.hostRef}
-          onPause={() => setPhase('paused')}
-          onResume={() => setPhase('playing')}
-          onRetry={() => void startSong(session.song.id, session.diffId, session.mods.auto)}
+          snapshot={controller.snapshot} liveHud={controller.liveHud} rivalBoss={circuit.rivalBoss}
+          reduceMotion={store.reduceMotion} songTitle={session.song.title} difficultyName={session.diffName}
+          offsetToast={offsetToast} paused={phase === 'paused'} stdKeyLabels={stdKeyLabels}
+          resumeCountdown={controller.resumeCountdown} canvasHostRef={controller.hostRef}
+          onPause={controller.pauseNow} onResume={controller.requestResume}
+          onRetry={() => retrySession(Boolean(session.mods.auto))}
           onOpenCalibration={() => setSettingsOpen(true)}
-          onExit={() => setPhase('menu')}
+          onExit={() => { circuit.clearRivalChallenge(); setPhase('menu'); }}
         />
       )}
-
       {phase === 'results' && result && (
         <ResultsView
-          result={result}
-          coverUrl={session?.song.coverUrl}
-          onRetry={() => { if (session) void startSong(session.song.id, session.diffId, false); }}
-          onWatchReplay={() => { if (session) void startSong(session.song.id, session.diffId, true); }}
-          onBack={() => setPhase('menu')}
+          result={result} coverUrl={session?.song.coverUrl} rewardSummary={rewardSummary}
+          onRetry={() => retrySession(false)} onWatchReplay={() => retrySession(true)}
+          onOpenCircuit={() => { setPhase('menu'); handleChangeView('circuit'); }} onBack={() => { setPhase('menu'); handleChangeView('play'); }}
         />
       )}
-
+      <CutsceneOverlay era={circuit.activeCutsceneEra} songs={songs} reduceMotion={store.reduceMotion} volume={store.masterVolume * store.musicVolume} onClose={circuit.closeCutscene} />
+      {phase === 'menu' && <OfflineCatchupToast report={circuit.offlineReport} onDismiss={circuit.dismissOfflineReport} />}
       <AiMapModal open={aiOpen} onClose={() => setAiOpen(false)} onSongAdded={(id) => void refreshLibrary(id)} />
-      <SkinForgeModal
-        open={skinOpen}
-        skins={allSkins}
-        activeSkinId={activeSkin.id}
-        reduceMotion={store.reduceMotion}
-        extractFromImage={extractSkin}
-        onSelectSkin={store.setActiveSkinId}
-        onAddSkin={store.upsertCustomSkin}
-        onClose={() => setSkinOpen(false)}
-      />
-      <SettingsModal
-        open={settingsOpen}
-        values={{
-          keybinds: store.keybinds, scrollSpeed: store.scrollSpeed, downscroll: !store.upscroll,
-          laneCoverPct: store.laneCoverPct, bgDimPct: store.bgDimPct, audioOffsetMs: store.audioOffsetMs,
-          masterVolume: store.masterVolume, musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume,
-          reduceMotion: store.reduceMotion,
-        }}
-        onChange={(patch) => applySettingsPatch(store, patch)}
-        onClose={() => setSettingsOpen(false)}
-      />
+      <SkinForgeModal open={skinOpen} skins={allSkins} activeSkinId={activeSkin.id} reduceMotion={store.reduceMotion} extractFromImage={extractSkin} onSelectSkin={store.setActiveSkinId} onAddSkin={store.upsertCustomSkin} onClose={() => setSkinOpen(false)} />
+      <SettingsModal open={settingsOpen} values={settingsValues} onChange={(patch) => applySettingsPatch(store, patch)} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

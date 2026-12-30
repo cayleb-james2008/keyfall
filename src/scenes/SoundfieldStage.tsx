@@ -18,7 +18,6 @@ export type {
   PreviewStdPoint,
 };
 
-const BG_COLOR = '#050507';
 const PREVIEW_WINDOW_MS = 24000;
 
 function sampleDensity(data: PreviewBeatmapData | null, clockMs: number): number {
@@ -58,7 +57,7 @@ export function SoundfieldStage({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     const highway = createHighwayPreview();
@@ -188,8 +187,7 @@ export function SoundfieldStage({
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = BG_COLOR;
-      ctx.fillRect(0, 0, cssW, cssH);
+      ctx.clearRect(0, 0, cssW, cssH);
 
       if (maniaMix > 0.01) {
         ctx.save();
@@ -281,7 +279,7 @@ export function SoundfieldStage({
         height: '100%',
         pointerEvents: 'none',
         zIndex: 0,
-        backgroundColor: BG_COLOR,
+        backgroundColor: 'transparent',
         overflow: 'hidden',
       }}
     >

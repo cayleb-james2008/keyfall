@@ -73,11 +73,12 @@ def _build_command(
         "resnap_events=true",
         "export_osz=false",
         f"seed={seed}",
-        "output_type=[MAP]",
+        "output_type=[TIMING,MAP]" if model_cfg.startswith("v32") else "output_type=[MAP]",
     ]
-    if timing is not None:
+    if timing is not None and not model_cfg.startswith("v32"):
         cmd.append(f"bpm={int(round(timing.bpm))}")
         cmd.append(f"offset={int(round(timing.offset_ms))}")
+    if timing is not None:
         cmd.append(f"preview_time={int(timing.preview_time_ms)}")
     if mode == "mania":
         cmd.extend([

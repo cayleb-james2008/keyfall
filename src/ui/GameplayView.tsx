@@ -1,33 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameSnapshot } from '../types/replay';
+import { formatPulse } from '../incremental/economyMath';
 import { formatAccuracy, formatScore, gradeColor } from './format';
+import { RivalBossHud } from './RivalBossHud';
+import type { LiveIncrementalHudState, RivalBossConfig } from './gameplayTypes';
 
 interface GameplayViewProps {
   snapshot: GameSnapshot;
-  songTitle: string;
-  difficultyName: string;
-  offsetToast: string | null;
-  paused: boolean;
+  liveHud?: LiveIncrementalHudState;
+  rivalBoss?: RivalBossConfig | null;
+  reduceMotion?: boolean;
+  songTitle: string; difficultyName: string; offsetToast: string | null; paused: boolean;
+  stdKeyLabels?: [string, string]; resumeCountdown?: number | null;
   canvasHostRef: React.RefObject<HTMLDivElement | null>;
-  onPause: () => void;
-  onResume: () => void;
-  onRetry: () => void;
-  onOpenCalibration: () => void;
-  onExit: () => void;
+  onPause: () => void; onResume: () => void; onRetry: () => void;
+  onOpenCalibration: () => void; onExit: () => void;
 }
 
 export function GameplayView({
-  snapshot,
-  songTitle,
-  difficultyName,
-  offsetToast,
-  paused,
-  canvasHostRef,
-  onPause,
-  onResume,
-  onRetry,
-  onOpenCalibration,
-  onExit,
+  snapshot, liveHud, rivalBoss, reduceMotion = false, songTitle, difficultyName, offsetToast,
+  paused, stdKeyLabels, resumeCountdown, canvasHostRef, onPause, onResume, onRetry, onOpenCalibration, onExit,
 }: GameplayViewProps) {
   const pauseDialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -40,6 +32,21 @@ export function GameplayView({
 
   const progressPct = Math.max(0, Math.min(100, snapshot.progress * 100));
   const hpPct = Math.max(0, Math.min(100, snapshot.hp));
+  const feverPct = Math.max(0, Math.min(100, liveHud?.feverPct ?? 0));
+  const feverActive = Boolean(liveHud?.feverActive);
+  const showFever = Boolean(liveHud && (liveHud.feverUnlocked || feverActive || feverPct > 0));
+  const shieldMax = liveHud?.shieldMax ?? 0;
+  const shieldLeft = liveHud?.shieldLeft ?? 0;
+  const liveRunPulse = liveHud?.liveRunPulse ?? 0;
+  const pulseStr = formatPulse(liveRunPulse);
+  const prevPulseRef = useRef(pulseStr);
+  const [pulsePopKey, setPulsePopKey] = useState(0);
+  useEffect(() => {
+    if (prevPulseRef.current !== pulseStr) {
+      prevPulseRef.current = pulseStr;
+      if (liveRunPulse > 0) setPulsePopKey((k) => k + 1);
+    }
+  }, [pulseStr, liveRunPulse]);
 
   return (
     <main className="kf-gameplay-shell" aria-label="Active rhythm gameplay">
@@ -47,33 +54,47 @@ export function GameplayView({
         <div className="kf-hud-progress-fill" style={{ width: `${progressPct}%` }} />
       </div>
 
+      {showFever && (
+        <div
+          className="kf-hud-fever-rail" data-active={feverActive} data-testid="hud-fever-rail"
+          role="progressbar" aria-label="Fever gauge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(feverPct)}
+        >
+          <div className="kf-hud-fever-fill" data-active={feverActive} style={{ width: `${feverPct.toFixed(1)}%` }} />
+        </div>
+      )}
+
       <div ref={canvasHostRef} className="kf-gameplay-canvas" />
+
+      {rivalBoss && liveHud && (
+        <RivalBossHud
+          era={rivalBoss.era} name={rivalBoss.name} plateUrl={rivalBoss.plateUrl}
+          hp={liveHud.rivalHp} maxHp={liveHud.rivalMaxHp || rivalBoss.maxHp}
+          broken={liveHud.rivalBroken} reduceMotion={reduceMotion}
+        />
+      )}
 
       <header className="kf-hud-top">
         <div className="kf-hud-left">
           <div className="kf-hud-hp-row">
-            <div
-              className="kf-hud-hp-track"
-              role="progressbar"
-              aria-valuenow={Math.round(hpPct)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Health"
-            >
+            <div className="kf-hud-hp-track" role="progressbar" aria-valuenow={Math.round(hpPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Health">
               <div className="kf-hud-hp-fill" data-low={hpPct < 30} style={{ width: `${hpPct}%` }} />
             </div>
-            <span className="kf-hud-hp-val tabular" data-low={hpPct < 30}>
-              {Math.round(hpPct)}%
-            </span>
+            <span className="kf-hud-hp-val tabular" data-low={hpPct < 30}>{Math.round(hpPct)}%</span>
+            {shieldMax > 0 && (
+              <div className="kf-hud-shields" data-testid="hud-shield-pips" aria-label={`Combo Shield: ${shieldLeft} of ${shieldMax}`}>
+                <span className="kf-hud-shield-lbl">SHIELD</span>
+                {Array.from({ length: shieldMax }).map((_, i) => (
+                  <span key={i} className="kf-hud-shield-pip" data-ready={i < shieldLeft} aria-hidden="true" />
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="kf-hud-track">
             <span className="kf-badge">{snapshot.mode === 'mania' ? '4K' : 'Std'}</span>
             <span>{songTitle}</span>
             <span className="kf-hud-diff">{difficultyName}</span>
-            {snapshot.mods.auto && (
-              <span className="kf-badge kf-badge--accent">Auto</span>
-            )}
+            {snapshot.mods.auto && <span className="kf-badge kf-badge--accent">Auto</span>}
           </div>
         </div>
 
@@ -81,19 +102,33 @@ export function GameplayView({
           <div className="kf-hud-score tabular">{formatScore(snapshot.score)}</div>
           <div className="kf-hud-acc">
             <span className="tabular">{formatAccuracy(snapshot.accuracy)}</span>
-            <span
-              className="kf-badge"
-              style={{ borderColor: gradeColor(snapshot.grade), color: gradeColor(snapshot.grade) }}
-            >
+            <span className="kf-badge" style={{ borderColor: gradeColor(snapshot.grade), color: gradeColor(snapshot.grade) }}>
               {snapshot.grade}
             </span>
           </div>
+          {(liveRunPulse > 0 || feverActive) && (
+            <div className="kf-hud-live-row">
+              {feverActive && (
+                <span className="kf-hud-fever-pill tabular" data-testid="hud-fever-badge">
+                  FEVER {(liveHud?.feverMult ?? 1).toFixed(1)}×
+                </span>
+              )}
+              {liveRunPulse > 0 && (
+                <span key={reduceMotion ? 0 : pulsePopKey} className="kf-hud-pulse tabular" data-pop={!reduceMotion && pulsePopKey > 0} data-testid="hud-live-pulse">
+                  +{pulseStr} Pulse
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
-      {offsetToast && (
-        <div className="kf-hud-toast tabular" role="status" aria-live="polite">
-          {offsetToast}
+      {offsetToast && <div className="kf-hud-toast tabular" role="status" aria-live="polite">{offsetToast}</div>}
+
+      {resumeCountdown != null && (
+        <div className="kf-hud-countdown" role="status" aria-live="assertive" data-testid="resume-countdown">
+          <span key={resumeCountdown} className="kf-hud-countdown-num tabular">{resumeCountdown}</span>
+          <span className="kf-hud-countdown-label">RESUMING</span>
         </div>
       )}
 
@@ -104,28 +139,27 @@ export function GameplayView({
         <span>·</span>
         <kbd className="kf-keycap">-</kbd>
         <kbd className="kf-keycap">=</kbd> <span>Offset</span>
-        {snapshot.mode === 'mania' && (
+        {snapshot.mode === 'mania' ? (
           <>
             <span>·</span>
             <kbd className="kf-keycap">F3</kbd>
             <kbd className="kf-keycap">F4</kbd> <span>Speed</span>
           </>
+        ) : (
+          <>
+            <span>·</span>
+            <kbd className="kf-keycap">{stdKeyLabels?.[0] ?? 'W'}</kbd>
+            <kbd className="kf-keycap">{stdKeyLabels?.[1] ?? 'E'}</kbd> <span>Click</span>
+          </>
         )}
       </div>
 
-      <button
-        type="button"
-        className="kf-btn kf-btn--sm kf-hud-pause"
-        onClick={onPause}
-        aria-label="Pause gameplay"
-      >
+      <button type="button" className="kf-btn kf-btn--sm kf-hud-pause" onClick={onPause} aria-label="Pause gameplay">
         Pause
       </button>
 
       <dialog
-        ref={pauseDialogRef}
-        className="kf-dialog kf-pause-dialog"
-        aria-labelledby="pause-modal-title"
+        ref={pauseDialogRef} className="kf-dialog kf-pause-dialog" aria-labelledby="pause-modal-title"
         onCancel={(e) => { e.preventDefault(); onResume(); }}
       >
         <div className="kf-modal-head">
@@ -134,18 +168,10 @@ export function GameplayView({
         </div>
         <div className="kf-modal-body">
           <div className="kf-pause-stack">
-            <button type="button" className="kf-btn-primary" style={{ height: 40, width: '100%' }} onClick={onResume}>
-              Resume
-            </button>
-            <button type="button" className="kf-btn" style={{ height: 38, width: '100%' }} onClick={onRetry}>
-              Retry
-            </button>
-            <button type="button" className="kf-btn" style={{ height: 38, width: '100%' }} onClick={onOpenCalibration}>
-              Offset Calibration
-            </button>
-            <button type="button" className="kf-btn kf-btn--ghost" style={{ height: 38, width: '100%' }} onClick={onExit}>
-              Exit to Song Select
-            </button>
+            <button type="button" className="kf-btn-primary" style={{ height: 40, width: '100%' }} onClick={onResume}>Resume</button>
+            <button type="button" className="kf-btn" style={{ height: 38, width: '100%' }} onClick={onRetry}>Retry</button>
+            <button type="button" className="kf-btn" style={{ height: 38, width: '100%' }} onClick={onOpenCalibration}>Offset Calibration</button>
+            <button type="button" className="kf-btn kf-btn--ghost" style={{ height: 38, width: '100%' }} onClick={onExit}>Exit to Song Select</button>
           </div>
         </div>
       </dialog>
