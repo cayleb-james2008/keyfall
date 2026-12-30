@@ -30,6 +30,7 @@ export interface GameplayControllerOptions {
   onTogglePause: () => void;
   onRetry: () => void;
   onAdjustOffset: (deltaMs: number) => void;
+  onAdjustScrollSpeed: (delta: number) => void;
 }
 
 export const EMPTY_SNAPSHOT: GameSnapshot = {

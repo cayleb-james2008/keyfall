@@ -104,6 +104,13 @@ export function GameplayView({
         <span>·</span>
         <kbd className="kf-keycap">-</kbd>
         <kbd className="kf-keycap">=</kbd> <span>Offset</span>
+        {snapshot.mode === 'mania' && (
+          <>
+            <span>·</span>
+            <kbd className="kf-keycap">F3</kbd>
+            <kbd className="kf-keycap">F4</kbd> <span>Speed</span>
+          </>
+        )}
       </div>
 
       <button

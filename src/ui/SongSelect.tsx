@@ -21,6 +21,7 @@ interface SongSelectProps {
   modeFilter: 'all' | GameMode;
   search: string;
   mods: ModFlags;
+  scrollSpeed: number;
   activeSkinName: string;
   health: BackendHealth;
   previewMuted: boolean;
@@ -36,6 +37,7 @@ interface SongSelectProps {
   onSearch: (q: string) => void;
   onToggleMod: (mod: keyof ModFlags) => void;
   onRateChange: (rate: number) => void;
+  onScrollSpeedChange: (speed: number) => void;
   onResetMods: () => void;
   onSeekPreview: (timeMs: number) => void;
   onTogglePreviewMute: () => void;
@@ -47,7 +49,7 @@ interface SongSelectProps {
 
 export function SongSelect(props: SongSelectProps) {
   const {
-    songs, selectedSongId, selectedDiffId, modeFilter, search, mods, activeSkinName,
+    songs, selectedSongId, selectedDiffId, modeFilter, search, mods, scrollSpeed, activeSkinName,
     health, previewMuted, previewTimeMs, stats, bestGrades, previewData, reduceMotion, modalsOpen,
   } = props;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -171,6 +173,7 @@ export function SongSelect(props: SongSelectProps) {
           song={selectedSong}
           diff={selectedDiff}
           mods={mods}
+          scrollSpeed={scrollSpeed}
           activeSkinName={activeSkinName}
           stats={stats}
           bestGrade={selectedSong ? bestGrades[selectedSong.id] : undefined}
@@ -179,6 +182,7 @@ export function SongSelect(props: SongSelectProps) {
           onSelectDiff={props.onSelectDiff}
           onToggleMod={props.onToggleMod}
           onRateChange={props.onRateChange}
+          onScrollSpeedChange={props.onScrollSpeedChange}
           onResetMods={props.onResetMods}
           onSeekPreview={props.onSeekPreview}
           onPlay={props.onPlay}
