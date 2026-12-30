@@ -11,6 +11,8 @@ interface GameplayViewProps {
   liveHud?: LiveIncrementalHudState;
   hudDomRefs?: HudDomRefs;
   videoUrl?: string;
+  videoSynced?: boolean;
+  videoOffsetMs?: number;
   visualMode?: VisualMode;
   rivalBoss?: RivalBossConfig | null;
   circuitEnabled?: boolean;
@@ -23,23 +25,13 @@ interface GameplayViewProps {
 }
 
 export function GameplayView({
-  snapshot, liveHud, hudDomRefs, videoUrl, visualMode = 'video', rivalBoss, circuitEnabled = true, reduceMotion = false, songTitle, difficultyName, offsetToast,
+  snapshot, liveHud, hudDomRefs, videoUrl, videoSynced = false, visualMode = 'video', rivalBoss, circuitEnabled = true, reduceMotion = false, songTitle, difficultyName, offsetToast,
   paused, stdKeyLabels, resumeCountdown, canvasHostRef, onPause, onResume, onRetry, onOpenCalibration, onExit,
 }: GameplayViewProps) {
   const pauseDialogRef = useRef<HTMLDialogElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fallbackVideoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRef = hudDomRefs?.videoRef ?? fallbackVideoRef;
   const showVideo = visualMode === 'video' && Boolean(videoUrl);
-
-  useEffect(() => {
-    const vid = videoRef.current;
-    if (!vid || !showVideo) return;
-    vid.playbackRate = Math.max(0.5, Math.min(2, snapshot.rate || 1));
-    if (paused || resumeCountdown != null) {
-      if (!vid.paused) vid.pause();
-    } else if (vid.paused) {
-      void vid.play().catch(() => { /* autoplay blocked */ });
-    }
-  }, [showVideo, paused, resumeCountdown, snapshot.rate, videoUrl]);
 
   useEffect(() => {
     const dialog = pauseDialogRef.current;
@@ -84,9 +76,9 @@ export function GameplayView({
           className="kf-gameplay-video"
           src={videoUrl}
           muted
-          loop
+          loop={!videoSynced}
           playsInline
-          autoPlay
+          preload="auto"
           aria-hidden="true"
         />
       )}

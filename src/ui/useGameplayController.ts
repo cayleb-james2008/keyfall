@@ -6,10 +6,12 @@ import { ManiaEngine } from '../core/maniaEngine';
 import { StdEngine } from '../core/stdEngine';
 import { SvTimeline, TimingClock } from '../core/timingClock';
 import { effectiveRate } from '../core/scoring';
+import { classifyAccomplishment } from '../core/accomplishment';
 import { HitsoundEngine } from '../audio/hitsoundEngine';
 import { createManiaRenderer, type ManiaRenderer, type ManiaRenderFrame } from '../render/maniaRenderer';
 import { createStdRenderer, type StdRenderer, type StdRenderFrame } from '../render/stdRenderer';
 import { keyCodeToLabel } from './format';
+import { syncVideoToClock } from './videoSyncController';
 import { attachGameplayInput, buildGoldNoteIds, createGameplayCallbacks } from './gameplayInput';
 import { useResumeCountdown } from './useBridgeAndKeys';
 import {
@@ -33,8 +35,8 @@ export function useGameplayController(opts: GameplayControllerOptions) {
   const progressFillRef = useRef<HTMLDivElement | null>(null), hpFillRef = useRef<HTMLDivElement | null>(null);
   const hpValRef = useRef<HTMLSpanElement | null>(null), scoreRef = useRef<HTMLDivElement | null>(null);
   const accRef = useRef<HTMLSpanElement | null>(null), fpsDomRef = useRef<HTMLSpanElement | null>(null);
-  const pulseRef = useRef<HTMLSpanElement | null>(null), feverFillRef = useRef<HTMLDivElement | null>(null);
-  const hudDomRefs = useMemo<HudDomRefs>(() => ({ progressFillRef, hpFillRef, hpValRef, scoreRef, accRef, fpsRef: fpsDomRef, pulseRef, feverFillRef }), []);
+  const pulseRef = useRef<HTMLSpanElement | null>(null), feverFillRef = useRef<HTMLDivElement | null>(null), videoRef = useRef<HTMLVideoElement | null>(null);
+  const hudDomRefs = useMemo<HudDomRefs>(() => ({ progressFillRef, hpFillRef, hpValRef, scoreRef, accRef, fpsRef: fpsDomRef, pulseRef, feverFillRef, videoRef }), []);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(EMPTY_SNAPSHOT);
   const [liveHud, setLiveHud] = useState<LiveIncrementalHudState>(EMPTY_LIVE_HUD);
   const liveHudRef = useRef<LiveIncrementalHudState>(EMPTY_LIVE_HUD);
@@ -78,9 +80,10 @@ export function useGameplayController(opts: GameplayControllerOptions) {
   useEffect(() => {
     const session = opts.session; const host = hostRef.current;
     if (!session || !host) return;
-    let cancelled = false; let rafId = 0; let app: Application | null = null;
+    let cancelled = false; let finished = false; let rafId = 0; let app: Application | null = null;
     let maniaRenderer: ManiaRenderer | null = null; let stdRenderer: StdRenderer | null = null;
-    let lastFrameMs = performance.now(); let lastFpsPaint = 0; let lastSpecMs = -1000;
+    let lastManiaFrame: ExtManiaFrame | null = null; let lastStdFrame: ExtStdFrame | null = null;
+    let lastFrameMs = performance.now(); let lastFpsPaint = 0; let lastSpecMs = -1000; let lastVideoSyncMs = -1000; let videoWasPaused = false;
     let cachedSpec: ReturnType<typeof opts.audioEngine.getAudioSpectrum> | null = null;
     let lastGrade = EMPTY_SNAPSHOT.grade; let lastShield = -1; let lastBroken = false;
     let lastFeverActive = false; let lastShowFever = false; let lastHasPulse = false; let lastDuelKey = '';
@@ -190,54 +193,57 @@ export function useGameplayController(opts: GameplayControllerOptions) {
         fpsRef.current = avg > 0 ? 1000 / avg : 60; jitterRef.current = ftCount > 0 ? Math.sqrt(varSum / ftCount) : 0;
 
         try {
-          if (pausedRef.current || countdownRef.current !== null) {
+          if (finished) {
+            if (maniaRenderer && lastManiaFrame) { lastManiaFrame.dtSeconds = dt; try { maniaRenderer.update(lastManiaFrame); } catch (err) { logOnce('[keyfall] mania render error:', err); } }
+            else if (stdRenderer && lastStdFrame) { lastStdFrame.dtSeconds = dt; try { stdRenderer.update(lastStdFrame); } catch (err) { logOnce('[keyfall] std render error:', err); } }
+          } else if (pausedRef.current || countdownRef.current !== null) {
             if (clock.isRunning()) { clock.pause(); opts.audioEngine.pause(); }
+            if (videoRef.current && !videoRef.current.paused) videoRef.current.pause(); videoWasPaused = true;
           } else {
             if (!clock.isRunning()) resumeClockAndAudio();
             const songMs = clock.nowMs();
-            if (now - lastSpecMs >= 16.0 && typeof opts.audioEngine.getAudioSpectrum === 'function') {
-              lastSpecMs = now; cachedSpec = opts.audioEngine.getAudioSpectrum();
-            }
-            const spec = cachedSpec;
-            const bassEnergy = spec?.bass ?? 0; const midEnergy = spec?.mid ?? 0; const highEnergy = spec?.high ?? 0;
+            if (videoWasPaused || now - lastVideoSyncMs >= 100) { lastVideoSyncMs = now; videoWasPaused = false; syncVideoToClock(videoRef.current, songMs, rate, session.song.videoOffsetMs ?? 0, Boolean(session.song.videoSynced), false); }
+            if (now - lastSpecMs >= 16.0 && typeof opts.audioEngine.getAudioSpectrum === 'function') { lastSpecMs = now; cachedSpec = opts.audioEngine.getAudioSpectrum(); }
+            const spec = cachedSpec, bassEnergy = spec?.bass ?? 0, midEnergy = spec?.mid ?? 0, highEnergy = spec?.high ?? 0;
             if (maniaEngine && maniaRenderer) {
               maniaEngine.update(songMs);
-              const snap = maniaEngine.getFastSnapshot(); const startIdx = maniaEngine.getRenderStartIndex();
+              const snap = maniaEngine.getFastSnapshot(), startIdx = maniaEngine.getRenderStartIndex(), notesArr = maniaEngine.notes, maxVisMs = songMs + 2500;
               heldLanesScratch.length = 0;
-              const notesArr = maniaEngine.notes; const maxVisMs = songMs + 2500;
               for (let i = startIdx; i < notesArr.length; i++) {
-                const ns = notesArr[i];
-                if (ns.note.timeMs > maxVisMs && ns.state !== 'holding') break;
+                const ns = notesArr[i]; if (ns.note.timeMs > maxVisMs && ns.state !== 'holding') break;
                 if (ns.state === 'holding') heldLanesScratch.push(ns.note.lane);
               }
               callbacks.stepFrame(dt, heldLanesScratch, null, false, songMs);
               const frame: ExtManiaFrame = {
                 notes: maniaNotes, noteStates: notesArr, snapshot: snap, scrollPosFn, dtSeconds: dt,
-                bassEnergy, midEnergy, highEnergy, fftBins: spec?.bins, startIdx,
-                timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm, hidden: session.mods.hidden,
-                goldNoteIds, feverIntensity: callbacks.getFeverIntensity(), duelState: callbacks.getLiveHud().duel,
+                bassEnergy, midEnergy, highEnergy, fftBins: spec?.bins, startIdx, timingPoints: session.beatmap.timingPoints,
+                bpm: session.beatmap.bpm, hidden: session.mods.hidden, goldNoteIds, feverIntensity: callbacks.getFeverIntensity(), duelState: callbacks.getLiveHud().duel,
               };
               try { maniaRenderer.update(frame); } catch (err) { logOnce('[keyfall] mania render error:', err); }
-              hudCache.tickWorkMs = performance.now() - tickStart;
-              pushHud(snap, now, avg);
-              if (maniaEngine.isFinished(songMs)) { liveHudRef.current = callbacks.getLiveHud(); opts.audioEngine.stop(); optsRef.current.onFinish(maniaEngine.buildResult()); return; }
+              hudCache.tickWorkMs = performance.now() - tickStart; pushHud(snap, now, avg);
+              if (maniaEngine.isFinished(songMs)) {
+                finished = true; lastManiaFrame = frame; liveHudRef.current = callbacks.getLiveHud();
+                const res = maniaEngine.buildResult(), acc = classifyAccomplishment(res);
+                opts.audioEngine.fadeOutAndStop(res.passed ? 750 : 280); hsExt().playOutroStinger?.(acc.tier); optsRef.current.onFinish(res);
+              }
             } else if (stdEngine && stdRenderer) {
               stdEngine.update(songMs); const snap = stdEngine.getSnapshot(); completedIds.clear();
               for (const os of stdEngine.objects) if (os.state === 'hit' || os.state === 'missed') completedIds.add(os.obj.id);
-              const extStd = stdEngine as ExtStdEngine;
-              const spin = extStd.getActiveSpinnerState?.() ?? null; const tracking = extStd.isTrackingSlider?.() ?? false;
+              const extStd = stdEngine as ExtStdEngine, spin = extStd.getActiveSpinnerState?.() ?? null, tracking = extStd.isTrackingSlider?.() ?? false;
               callbacks.stepFrame(dt, heldLanesScratch, stdEngine.cursor, tracking, songMs);
               const stdFrame: ExtStdFrame = {
                 objects: stdObjects, completedIds, snapshot: snap, cursor: stdEngine.cursor, dtSeconds: dt,
-                bassEnergy, midEnergy, highEnergy, fftBins: spec?.bins,
-                spinnerRpm: spin?.rpm ?? 0, spinnerProgress: spin?.progress ?? 0, activeSliderTracking: tracking,
-                cursorPressed: stdEngine.pointerDown, timingPoints: session.beatmap.timingPoints,
+                bassEnergy, midEnergy, highEnergy, fftBins: spec?.bins, spinnerRpm: spin?.rpm ?? 0, spinnerProgress: spin?.progress ?? 0,
+                activeSliderTracking: tracking, cursorPressed: stdEngine.pointerDown, timingPoints: session.beatmap.timingPoints,
                 bpm: session.beatmap.bpm, hidden: session.mods.hidden, goldNoteIds, feverIntensity: callbacks.getFeverIntensity(),
               };
               try { stdRenderer.update(stdFrame); } catch (err) { logOnce('[keyfall] std render error:', err); }
-              hudCache.tickWorkMs = performance.now() - tickStart;
-              pushHud(snap, now, avg);
-              if (stdEngine.isFinished(songMs)) { liveHudRef.current = callbacks.getLiveHud(); opts.audioEngine.stop(); optsRef.current.onFinish(stdEngine.buildResult()); return; }
+              hudCache.tickWorkMs = performance.now() - tickStart; pushHud(snap, now, avg);
+              if (stdEngine.isFinished(songMs)) {
+                finished = true; lastStdFrame = stdFrame; liveHudRef.current = callbacks.getLiveHud();
+                const res = stdEngine.buildResult(), acc = classifyAccomplishment(res);
+                opts.audioEngine.fadeOutAndStop(res.passed ? 750 : 280); hsExt().playOutroStinger?.(acc.tier); optsRef.current.onFinish(res);
+              }
             }
           }
         } catch (err) { logOnce('[keyfall] tick error:', err); }
@@ -249,7 +255,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     const detachInput = attachGameplayInput({
       host, clockRef, maniaRef, stdRef, stdRendererRef,
       getKeybinds: () => optsRef.current.keybinds, getStdKeybinds: () => optsRef.current.stdKeybinds,
-      isBlocked: () => pausedRef.current || countdownRef.current !== null,
+      isBlocked: () => pausedRef.current || countdownRef.current !== null || Boolean(optsRef.current.outroActive),
       onEscape: () => { if (pausedRef.current) requestResume(); else pauseNow(); },
       onRetry: () => optsRef.current.onRetry(), onAdjustOffset: (d) => optsRef.current.onAdjustOffset(d),
       onAdjustScrollSpeed: (d) => optsRef.current.onAdjustScrollSpeed(d),

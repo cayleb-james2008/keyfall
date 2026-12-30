@@ -108,8 +108,16 @@ def list_library(base_dir: Path | None = None) -> list[dict]:
             except Exception:
                 pass
         expected_video = f"/api/library/{meta.get('id') or entry.name}/video"
-        if (entry / "video.mp4").exists() and meta.get("videoUrl") != expected_video:
-            meta["videoUrl"] = expected_video
+        if (entry / "video.mp4").exists():
+            if meta.get("videoUrl") != expected_video:
+                meta["videoUrl"] = expected_video
+                dirty = True
+        elif meta.get("videoUrl"):
+            for k in (
+                "videoUrl", "videoTitle", "videoSourceUrl",
+                "videoOffsetMs", "videoSynced", "videoConfidence", "videoDurationMs",
+            ):
+                meta.pop(k, None)
             dirty = True
         if dirty:
             save_song_meta(entry, meta)

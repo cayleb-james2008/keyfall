@@ -1,0 +1,238 @@
+/* Keyfall — GPU-Composited Song Outro Choreography */
+
+.kf-outro {
+  --outro-primary: #F4F2ED;
+  --outro-secondary: #38BDF8;
+  --outro-glow: rgba(56, 189, 248, 0.25);
+  --outro-border: rgba(244, 242, 237, 0.22);
+
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(5, 5, 7, 0.86);
+  opacity: 0;
+  animation: kf-outro-in 260ms var(--ease-out) forwards;
+}
+
+.kf-outro--exiting {
+  opacity: 0 !important;
+  transform: scale(1.015);
+  transition: opacity 220ms var(--ease-snappy), transform 220ms var(--ease-snappy);
+  pointer-events: none;
+}
+
+.kf-outro[data-tier="all-perfect"] {
+  --outro-primary: #F4F2ED; --outro-secondary: #FDE047;
+  --outro-glow: rgba(253, 224, 71, 0.34); --outro-border: rgba(253, 224, 71, 0.45);
+}
+.kf-outro[data-tier="full-combo-s"] {
+  --outro-primary: #FBBF24; --outro-secondary: #38BDF8;
+  --outro-glow: rgba(251, 191, 36, 0.3); --outro-border: rgba(251, 191, 36, 0.4);
+}
+.kf-outro[data-tier="full-combo"] {
+  --outro-primary: #38BDF8; --outro-secondary: #A5F3FC;
+  --outro-glow: rgba(56, 189, 248, 0.28); --outro-border: rgba(56, 189, 248, 0.38);
+}
+.kf-outro[data-tier="clear-high"] {
+  --outro-primary: #22C55E; --outro-secondary: #86EFAC;
+  --outro-glow: rgba(34, 197, 94, 0.26); --outro-border: rgba(34, 197, 94, 0.34);
+}
+.kf-outro[data-tier="clear-pass"] {
+  --outro-primary: #F59E0B; --outro-secondary: #FCD34D;
+  --outro-glow: rgba(245, 158, 11, 0.24); --outro-border: rgba(245, 158, 11, 0.32);
+}
+.kf-outro[data-tier="failed"] {
+  --outro-primary: #FF3D2E; --outro-secondary: #7F1D1D;
+  --outro-glow: rgba(255, 61, 46, 0.32); --outro-border: rgba(255, 61, 46, 0.4);
+}
+
+.kf-outro-cover {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.14;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+.kf-outro-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 60% at 50% 48%, var(--outro-glow) 0%, rgba(5, 5, 7, 0.72) 56%, rgba(5, 5, 7, 0.96) 100%);
+}
+
+.kf-outro[data-tier="failed"] .kf-outro-vignette {
+  background: radial-gradient(ellipse 72% 62% at 50% 48%, rgba(255, 61, 46, 0.2) 0%, rgba(5, 5, 7, 0.85) 60%, rgba(5, 5, 7, 0.98) 100%);
+}
+
+.kf-outro-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kf-outro-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 36px;
+  max-width: min(760px, 92vw);
+  animation: kf-outro-card-in 420ms var(--ease-out) both;
+}
+
+.kf-outro-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.kf-outro-dot {
+  color: var(--ink-3);
+}
+
+.kf-outro-song {
+  color: var(--ink);
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kf-outro-crest-wrap {
+  margin: 8px 0 4px;
+  animation: kf-outro-crest-pop 520ms var(--ease-out) 60ms both;
+}
+
+.kf-crest {
+  display: block;
+  flex-shrink: 0;
+}
+
+.kf-crest--anim.kf-crest--all-perfect .kf-crest-spin-slow {
+  animation: kf-crest-rotate 18s linear infinite;
+}
+
+.kf-outro-stamp {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  padding: 3px 12px;
+  border-radius: 2px;
+  border: 1px solid var(--outro-border);
+  color: var(--outro-primary);
+  background: rgba(12, 12, 16, 0.78);
+}
+
+.kf-outro-headline {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5.2vw, 62px);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  color: var(--outro-primary);
+  animation: kf-outro-headline-in 480ms var(--ease-out) 110ms both;
+}
+
+.kf-outro[data-tier="all-perfect"] .kf-outro-headline {
+  background: linear-gradient(100deg, #FFFFFF 0%, #F4F2ED 34%, #FDE047 68%, #FFFFFF 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: kf-outro-headline-in 480ms var(--ease-out) 110ms both, kf-ap-shimmer 2.6s linear infinite;
+}
+
+.kf-outro-subline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.kf-outro-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(84px, auto));
+  gap: 18px 26px;
+  margin-top: 16px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--outro-border);
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(12, 12, 16, 0.64);
+}
+
+.kf-outro-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kf-outro-stat-k {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: var(--ink-3);
+}
+
+.kf-outro-stat-v {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.kf-outro-hint {
+  position: absolute;
+  bottom: clamp(18px, 4vh, 34px);
+  z-index: 2;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+@keyframes kf-outro-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes kf-outro-card-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.96); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes kf-outro-crest-pop { from { opacity: 0; transform: scale(0.76); } to { opacity: 1; transform: scale(1); } }
+@keyframes kf-outro-headline-in { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes kf-crest-rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes kf-ap-shimmer { from { background-position: 200% 0; } to { background-position: -20% 0; } }
+
+.kf-outro[data-reduce-motion="true"],
+.kf-outro[data-reduce-motion="true"] *,
+.kf-results-shell[data-reduce-motion="true"] * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (max-width: 640px) {
+  .kf-outro-stats {
+    grid-template-columns: repeat(2, minmax(96px, 1fr));
+    gap: 12px 18px;
+  }
+}

@@ -7,6 +7,7 @@ import type { EraNumber } from './incremental/types';
 import { useCircuitStore } from './incremental/circuitStore';
 import { audioEngine } from './audio/audioEngine';
 import { computeDifficultyStats } from './core/difficultyStats';
+import { buildPreviewOutroResult, type AccomplishmentTier } from './core/accomplishment';
 import { parseOsu } from './core/osuParser';
 import { SKIN_PRESETS } from './skins/presets';
 import { resolveEffectiveSkin } from './skins/mapSkinResolver';
@@ -16,6 +17,7 @@ import { checkHealth, fetchBeatmapText, loadLibrary, type BackendHealth } from '
 import { SongSelect } from './ui/SongSelect';
 import { GameplayView } from './ui/GameplayView';
 import { ResultsView, type CircuitRewardSummary } from './ui/ResultsView';
+import { SongOutroOverlay } from './ui/SongOutroOverlay';
 import { CircuitHubView } from './ui/CircuitHubView';
 import { ChartBuilderView } from './ui/ChartBuilderView';
 import { CutsceneOverlay } from './ui/CutsceneOverlay';
@@ -30,7 +32,8 @@ import { buildPreviewBeatmapData, keyCodeToLabel, scrollSpeedToMs } from './ui/f
 import './styles/circuit.css';
 import './styles/gameNav.css';
 
-type Phase = 'menu' | 'playing' | 'paused' | 'results';
+type Phase = 'menu' | 'playing' | 'paused' | 'outro' | 'results';
+const OUTRO_TIERS: AccomplishmentTier[] = ['all-perfect', 'full-combo-s', 'full-combo', 'clear-high', 'clear-pass', 'failed'];
 interface CachedBeatmap { parsed: ParsedBeatmap; stats: DifficultyStats; }
 
 export function App() {
@@ -174,14 +177,13 @@ export function App() {
     if (!next && activeView === 'circuit') setActiveView('play');
   }, [store.circuitEnabled, store.setCircuitEnabled, activeView]);
   const controller = useGameplayController({
-    session: phase === 'playing' || phase === 'paused' ? session : null,
+    session: phase === 'playing' || phase === 'paused' || phase === 'outro' ? session : null,
     skin: effectivePlaySkin, keybinds: store.keybinds, stdKeybinds: store.stdKeybinds,
     scrollSpeed: store.scrollSpeed, upscroll: store.upscroll, laneCoverPct: store.laneCoverPct,
     bgDimPct: store.bgDimPct, visualMode: store.visualMode, audioOffsetMs: store.audioOffsetMs, masterVolume: store.masterVolume,
     musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume, reduceMotion: store.reduceMotion,
-    paused: phase === 'paused', audioEngine,
-    gameplayModifiers: store.circuitEnabled ? gameplayModifiers : undefined,
-    rivalBoss: store.circuitEnabled ? circuit.rivalBoss : null,
+    paused: phase === 'paused', outroActive: phase === 'outro', audioEngine,
+    gameplayModifiers: store.circuitEnabled ? gameplayModifiers : undefined, rivalBoss: store.circuitEnabled ? circuit.rivalBoss : null,
     onLivePulse: (amt) => { if (store.circuitEnabled && !session?.mods.auto) useCircuitStore.getState().addLivePulse(amt); },
     onRivalBroken: (era) => { if (store.circuitEnabled && !session?.mods.auto) circuit.handleRivalBroken(era); },
     onFinish: (res) => {
@@ -193,24 +195,23 @@ export function App() {
         const duel = controller.liveHudRef.current.duel;
         setRewardSummary(circuit.handlePlayFinished(res, session.song, diff, isCustom, cm, controller.liveHudRef.current.liveRunPulse, duel ? { won: duel.won, ko: duel.rivalBroken } : null));
       } else setRewardSummary(null);
-      setResult(res); setPhase('results');
+      setResult(res); setPhase('outro');
     },
     onTogglePause: () => setPhase((p) => (p === 'playing' ? 'paused' : p === 'paused' ? 'playing' : p)),
     onSetPaused: (p) => setPhase((cur) => (cur === 'playing' || cur === 'paused' ? (p ? 'paused' : 'playing') : cur)),
     onRetry: () => retrySession(Boolean(session?.mods.auto)),
     onAdjustOffset: handleAdjustOffset, onAdjustScrollSpeed: handleAdjustScrollSpeed,
   });
-
+  const previewOutro = useCallback((tier?: string) => { setResult(buildPreviewOutroResult(OUTRO_TIERS.includes(tier as AccomplishmentTier) ? (tier as AccomplishmentTier) : 'all-perfect')); setPhase('outro'); }, []);
   useBridgeAndKeys({
-    phase, session, activeSkinId: activeSkin.id,
-    aiOpen: aiOpen || activeView !== 'play' || circuit.activeCutsceneEra !== null,
+    phase, session, activeSkinId: activeSkin.id, aiOpen: aiOpen || activeView !== 'play' || circuit.activeCutsceneEra !== null,
     skinOpen, settingsOpen, selectedSong, selectedDiffId: selectedDiff?.id ?? null,
     fpsRef: controller.fpsRef, jitterRef: controller.jitterRef, clockRef: controller.clockRef,
     getLiveSnapshot: controller.getLiveSnapshot, triggerKey: controller.triggerKey,
     triggerPointer: controller.triggerPointer, getUpcomingNotes: controller.getUpcomingNotes,
     setAuto: (enabled) => store.setMods({ auto: enabled }), startSong,
     pause: controller.pauseNow, resume: controller.resumeImmediate,
-    retry: () => retrySession(Boolean(session?.mods.auto)),
+    retry: () => retrySession(Boolean(session?.mods.auto)), previewOutro,
   });
 
   const bestGrades = useMemo(() => computeBestGrades(store.bestScores), [store.bestScores]);
@@ -264,23 +265,23 @@ export function App() {
           onSaveAndPlay={handleSaveAndPlayCustom} onChangeView={handleChangeView} onBack={() => handleChangeView('play')}
         />
       )}
-      {(phase === 'playing' || phase === 'paused') && session && (
+      {(phase === 'playing' || phase === 'paused' || phase === 'outro') && session && (
         <GameplayView
           snapshot={controller.snapshot} liveHud={controller.liveHud} hudDomRefs={controller.hudDomRefs}
-          videoUrl={session.song.videoUrl} visualMode={store.visualMode}
+          videoUrl={session.song.videoUrl} videoSynced={session.song.videoSynced} videoOffsetMs={session.song.videoOffsetMs} visualMode={store.visualMode}
           rivalBoss={store.circuitEnabled ? circuit.rivalBoss : null} circuitEnabled={store.circuitEnabled}
           reduceMotion={store.reduceMotion} songTitle={session.song.title} difficultyName={session.diffName}
           offsetToast={offsetToast} paused={phase === 'paused'} stdKeyLabels={stdKeyLabels}
           resumeCountdown={controller.resumeCountdown} canvasHostRef={controller.hostRef}
           onPause={controller.pauseNow} onResume={controller.requestResume}
-          onRetry={() => retrySession(Boolean(session.mods.auto))}
-          onOpenCalibration={() => setSettingsOpen(true)}
+          onRetry={() => retrySession(Boolean(session.mods.auto))} onOpenCalibration={() => setSettingsOpen(true)}
           onExit={() => { circuit.clearRivalChallenge(); setPhase('menu'); }}
         />
       )}
+      {phase === 'outro' && result && <SongOutroOverlay result={result} coverUrl={session?.song.coverUrl} duelSummary={rewardSummary?.duelPlayed ? { won: Boolean(rewardSummary.duelWon), ko: Boolean(rewardSummary.duelKo), rivalName: rewardSummary.rivalName } : null} reduceMotion={store.reduceMotion} onComplete={() => setPhase('results')} />}
       {phase === 'results' && result && (
         <ResultsView
-          result={result} coverUrl={session?.song.coverUrl} rewardSummary={store.circuitEnabled ? rewardSummary : null}
+          result={result} coverUrl={session?.song.coverUrl} rewardSummary={store.circuitEnabled ? rewardSummary : null} reduceMotion={store.reduceMotion}
           onRetry={() => retrySession(false)} onWatchReplay={() => retrySession(true)}
           onOpenCircuit={store.circuitEnabled ? () => { setPhase('menu'); handleChangeView('circuit'); } : undefined} onBack={() => { setPhase('menu'); handleChangeView('play'); }}
         />

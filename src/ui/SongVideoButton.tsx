@@ -36,8 +36,13 @@ export function SongVideoButton({ song, onUpdated }: SongVideoButtonProps) {
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       {hasVideo && (
-        <span className="kf-badge kf-badge--cyan" data-testid="song-video-badge" title={song.videoTitle || 'Background video ready'}>
-          <Film size={10} aria-hidden="true" /> VIDEO
+        <span
+          className="kf-badge kf-badge--cyan" data-testid="song-video-badge"
+          title={song.videoSynced
+            ? `${song.videoTitle || 'Synced background video'}${song.videoOffsetMs ? ` (offset ${song.videoOffsetMs > 0 ? '+' : ''}${Math.round(song.videoOffsetMs)}ms)` : ''}`
+            : (song.videoTitle || 'Background video ready')}
+        >
+          <Film size={10} aria-hidden="true" /> {song.videoSynced ? 'SYNCED VIDEO' : 'VIDEO'}
         </span>
       )}
       {!open ? (

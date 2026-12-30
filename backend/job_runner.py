@@ -179,18 +179,28 @@ async def run_generation_job(
             "Crafting per-song visuals & custom skins per difficulty...",
             song_id=ingested.song_id,
         )
+        if ingested.video_synced:
+            meta.update({
+                "videoUrl": f"/api/library/{ingested.song_id}/video",
+                "videoTitle": ingested.title,
+                "videoSourceUrl": ingested.source_url,
+                "videoOffsetMs": 0,
+                "videoSynced": True,
+            })
         meta = await asyncio.to_thread(enrich_song_meta, ingested.song_dir, meta)
-        try:
-            await asyncio.to_thread(
-                fetch_song_video,
-                ingested.song_dir,
-                ingested.title,
-                ingested.artist,
-                ingested.source_url,
-                video_url,
-            )
-        except Exception as exc:
-            logger.warning("Non-fatal video fetch failed for %s: %s", ingested.song_id, exc)
+        if not ingested.video_synced:
+            try:
+                await asyncio.to_thread(
+                    fetch_song_video,
+                    ingested.song_dir,
+                    ingested.title,
+                    ingested.artist,
+                    ingested.source_url,
+                    video_url,
+                    600,
+                )
+            except Exception as exc:
+                logger.warning("Non-fatal video fetch failed for %s: %s", ingested.song_id, exc)
         job.push(
             "Complete",
             1.0,

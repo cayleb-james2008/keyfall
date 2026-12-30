@@ -1,5 +1,6 @@
 import type { HitSoundFlags } from '../types/beatmap';
 import type { HitsoundPackId } from '../types/skin';
+import type { AccomplishmentTier } from '../core/accomplishment';
 
 interface PackSpec {
   baseFreq: number; endFreq: number; decaySec: number; oscType: OscillatorType;
@@ -230,6 +231,27 @@ export class HitsoundEngine {
     const step = Math.min(12, Math.max(0, Math.floor(level) - 1)), lift = 1 + step * 0.025;
     this.playTone(ctx, now, 240 * lift, 96 * lift, 0.026, g * 0.85, 'triangle');
     if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now + 0.008, 'bandpass', 3200 * lift, g * 0.42, 0.036, 4.0);
+  }
+
+  playOutroStinger(tier: AccomplishmentTier): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.34;
+    if (tier === 'all-perfect') {
+      [523, 659, 784, 1046].forEach((f, i) => this.playTone(ctx, now + i * 0.065, f, f * 1.004, 0.28, g * 0.62, i % 2 === 0 ? 'sine' : 'triangle'));
+      this.playTone(ctx, now, 96, 48, 0.34, g * 0.72, 'sine');
+      if (this.washNoise) this.playNoiseSweep(ctx, this.washNoise, now + 0.04, 5500, 11000, g * 0.42, 0.34, 2.2);
+    } else if (tier === 'full-combo-s' || tier === 'full-combo') {
+      [440, 554, 659].forEach((f, i) => this.playTone(ctx, now + i * 0.075, f, f * 1.003, 0.24, g * 0.56, 'sine'));
+      if (this.washNoise) this.playNoiseSweep(ctx, this.washNoise, now + 0.02, 3400, 8200, g * 0.32, 0.26, 2.5);
+    } else if (tier === 'clear-high' || tier === 'clear-pass') {
+      [330, 440].forEach((f, i) => this.playTone(ctx, now + i * 0.085, f, f, 0.22, g * 0.5, 'sine'));
+      if (this.washNoise) this.playNoise(ctx, this.washNoise, now, 'bandpass', 2400, g * 0.24, 0.22, 1.4);
+    } else {
+      this.playTone(ctx, now, 148, 34, 0.36, g * 0.78, 'triangle');
+      if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'lowpass', 420, g * 0.55, 0.12, 0.8);
+      if (this.washNoise) this.playNoise(ctx, this.washNoise, now + 0.04, 'bandpass', 980, g * 0.28, 0.2, 1.8);
+    }
   }
 
   private playNoise(

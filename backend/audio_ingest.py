@@ -1,4 +1,4 @@
-"""Safe audio ingestion from YouTube/SoundCloud URLs or local file uploads."""
+"""Safe audio & video ingestion from YouTube/SoundCloud/IG/TikTok or uploads."""
 
 from __future__ import annotations
 
@@ -14,13 +14,18 @@ from urllib.parse import urlparse
 from PIL import Image, ImageDraw
 
 from . import config
+from .video_sync import has_video_stream, probe_duration_ms as _probe_duration_ms, transcode_synced_video
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 SAFE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 ALLOWED_URL_HOSTS = frozenset({
     "soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com",
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+    "instagram.com", "www.instagram.com", "instagr.am",
+    "tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
 })
+_VIDEO_UPLOAD_EXTS = frozenset({".mp4", ".webm", ".mov"})
+_COMBINED_FMT = "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best"
 
 
 class IngestError(ValueError):
@@ -38,23 +43,21 @@ class IngestedSong:
     song_dir: Path
     audio_path: Path
     cover_path: Path
+    video_path: Path | None = None
+    video_synced: bool = False
 
 
 def slugify(value: str, fallback: str = "track") -> str:
-    """Turn arbitrary text into a safe lowercase slug."""
-    cleaned = SLUG_RE.sub("-", value.lower()).strip("-")[:56]
-    return cleaned or fallback
+    return SLUG_RE.sub("-", value.lower()).strip("-")[:56] or fallback
 
 
 def validate_song_id(song_id: str) -> str:
-    """Reject empty or traversal-prone song IDs."""
     if not SAFE_ID_RE.match(song_id):
         raise IngestError(f"Invalid song ID: {song_id!r}")
     return song_id
 
 
 def safe_song_dir(song_id: str, base_dir: Path | None = None) -> Path:
-    """Return a path strictly contained within base_dir (default DATA_DIR)."""
     validate_song_id(song_id)
     root = (base_dir or config.DATA_DIR).resolve()
     candidate = (root / song_id).resolve()
@@ -63,8 +66,17 @@ def safe_song_dir(song_id: str, base_dir: Path | None = None) -> Path:
     return candidate
 
 
+def _source_from_host(host: str) -> str:
+    h = host.lower().split("@")[-1].split(":")[0]
+    if "soundcloud" in h:
+        return "soundcloud"
+    if "instagram" in h or h == "instagr.am":
+        return "instagram"
+    return "tiktok" if "tiktok" in h else "youtube"
+
+
 def validate_media_url(url: str) -> str:
-    """Allow only HTTPS YouTube/SoundCloud URLs."""
+    """Allow only HTTP(S) SoundCloud, YouTube, Instagram, and TikTok URLs."""
     trimmed = url.strip()
     parsed = urlparse(trimmed)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -72,41 +84,29 @@ def validate_media_url(url: str) -> str:
     host = parsed.netloc.lower().split("@")[-1].split(":")[0]
     if host not in ALLOWED_URL_HOSTS:
         raise IngestError(
-            f"Unsupported host '{host}'. Supported sources: SoundCloud and YouTube URLs."
+            f"Unsupported host '{host}'. Supported: SoundCloud, YouTube, Instagram, TikTok."
         )
     return trimmed
 
 
-def _probe_duration_ms(audio_path: Path) -> int:
-    proc = subprocess.run(
-        [
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path),
-        ],
-        capture_output=True, text=True, timeout=20, check=False,
-    )
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return 0
-    try:
-        return max(0, int(round(float(proc.stdout.strip()) * 1000.0)))
-    except ValueError:
-        return 0
-
-
 def _transcode_to_ogg(src: Path, dst: Path) -> None:
     proc = subprocess.run(
-        [
-            "ffmpeg", "-nostdin", "-y", "-i", str(src),
-            "-vn", "-map_metadata", "-1",
-            "-c:a", "libvorbis", "-b:a", "192k", "-ar", "44100", "-ac", "2",
-            str(dst),
-        ],
+        ["ffmpeg", "-nostdin", "-y", "-i", str(src), "-vn", "-map_metadata", "-1",
+         "-c:a", "libvorbis", "-b:a", "192k", "-ar", "44100", "-ac", "2", str(dst)],
         capture_output=True, text=True, timeout=config.FFMPEG_TIMEOUT_S, check=False,
     )
     if proc.returncode != 0 or not dst.exists() or dst.stat().st_size == 0:
-        raise IngestError(
-            "Could not decode audio file — please upload a valid MP3, WAV, OGG, FLAC, or M4A."
-        )
+        raise IngestError("Could not decode audio file — please upload a valid MP3, WAV, OGG, FLAC, or M4A.")
+
+
+def _extract_cover_frame(video_path: Path, dst: Path, duration_ms: int) -> bool:
+    seek_s = max(0.0, (duration_ms / 1000.0) * 0.2) if duration_ms > 0 else 1.0
+    proc = subprocess.run(
+        ["ffmpeg", "-nostdin", "-y", "-ss", f"{seek_s:.2f}",
+         "-i", str(video_path), "-frames:v", "1", "-q:v", "3", str(dst)],
+        capture_output=True, text=True, timeout=20, check=False,
+    )
+    return proc.returncode == 0 and dst.exists() and dst.stat().st_size > 1024
 
 
 def _write_fallback_cover(dst: Path, title: str, artist: str) -> None:
@@ -117,17 +117,18 @@ def _write_fallback_cover(dst: Path, title: str, artist: str) -> None:
     accent_b = (210 + (seed * 11) % 45, 90 + (seed * 23) % 110, 40 + (seed * 29) % 80)
     for y in range(640):
         t = y / 639.0
-        r = int(12 * (1 - t) + accent_a[0] * 0.25 * t)
-        g = int(15 * (1 - t) + accent_a[1] * 0.25 * t)
-        b = int(24 * (1 - t) + accent_a[2] * 0.35 * t)
-        draw.line([(0, y), (640, y)], fill=(r, g, b))
+        draw.line([(0, y), (640, y)], fill=(
+            int(12 * (1 - t) + accent_a[0] * 0.25 * t),
+            int(15 * (1 - t) + accent_a[1] * 0.25 * t),
+            int(24 * (1 - t) + accent_a[2] * 0.35 * t),
+        ))
     draw.ellipse((110, 110, 530, 530), outline=accent_a, width=4)
     draw.ellipse((175, 175, 465, 465), outline=accent_b, width=3)
     draw.rectangle((64, 520, 576, 526), fill=accent_a)
     img.save(dst, format="JPEG", quality=90)
 
 
-def _normalize_cover(raw_candidates: list[Path], dst: Path, title: str, artist: str) -> None:
+def _normalize_cover(raw_candidates: list[Path], dst: Path, title: str, artist: str) -> bool:
     for cand in raw_candidates:
         if cand.exists() and cand.stat().st_size > 0:
             try:
@@ -135,36 +136,30 @@ def _normalize_cover(raw_candidates: list[Path], dst: Path, title: str, artist: 
                     rgb = img.convert("RGB")
                     w, h = rgb.size
                     side = min(w, h)
-                    left = (w - side) // 2
-                    top = (h - side) // 2
-                    cropped = rgb.crop((left, top, left + side, top + side)).resize(
+                    left, top = (w - side) // 2, (h - side) // 2
+                    rgb.crop((left, top, left + side, top + side)).resize(
                         (640, 640), Image.Resampling.LANCZOS
-                    )
-                    cropped.save(dst, format="JPEG", quality=90)
-                return
+                    ).save(dst, format="JPEG", quality=90)
+                return True
             except OSError:
                 continue
     _write_fallback_cover(dst, title, artist)
+    return False
 
 
 def ingest_url(
-    url: str,
-    base_dir: Path | None = None,
-    source_label: str | None = None,
+    url: str, base_dir: Path | None = None, source_label: str | None = None,
 ) -> IngestedSong:
-    """Download a SoundCloud or YouTube URL via yt-dlp into the local library."""
+    """Download a SoundCloud/YouTube/Instagram/TikTok URL into the local library."""
     clean_url = validate_media_url(url)
     root = (base_dir or config.DATA_DIR).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    host = urlparse(clean_url).netloc.lower()
-    source = source_label or ("soundcloud" if "soundcloud" in host else "youtube")
+    source = source_label or _source_from_host(urlparse(clean_url).netloc)
+    is_video_platform = source in {"youtube", "instagram", "tiktok"}
 
-    # Fetch metadata first so we can generate a readable, stable song ID.
     meta_proc = subprocess.run(
-        [
-            "yt-dlp", "--no-playlist", "--no-warnings", "--dump-single-json",
-            "--skip-download", "--socket-timeout", "20", clean_url,
-        ],
+        ["yt-dlp", "--no-playlist", "--no-warnings", "--dump-single-json",
+         "--skip-download", "--socket-timeout", "20", clean_url],
         capture_output=True, text=True, timeout=config.YTDLP_TIMEOUT_S, check=False,
     )
     if meta_proc.returncode != 0:
@@ -172,7 +167,6 @@ def ingest_url(
         if "DRM" in msg or "protected" in msg.lower():
             raise IngestError("This track is DRM-protected and cannot be downloaded.")
         raise IngestError(f"Could not read track metadata: {msg}")
-
     try:
         info = json.loads(meta_proc.stdout)
     except json.JSONDecodeError as exc:
@@ -183,66 +177,67 @@ def ingest_url(
     song_id = slugify(f"{title}-{artist}")
     song_dir = safe_song_dir(song_id, root)
     song_dir.mkdir(parents=True, exist_ok=True)
-
     staging = song_dir / "_ingest"
-    if staging.exists():
-        shutil.rmtree(staging)
+    shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True, exist_ok=True)
 
+    video_out: Path | None = None
+    video_synced = False
     try:
+        dl_cmd = [
+            "yt-dlp", "--no-playlist", "--no-warnings",
+            "--write-thumbnail", "--convert-thumbnails", "jpg",
+            "--socket-timeout", "25", "-o", str(staging / "source.%(ext)s"),
+        ]
+        dl_cmd += ["-f", _COMBINED_FMT, "--merge-output-format", "mp4"] if is_video_platform else ["-f", "bestaudio/best"]
         dl_proc = subprocess.run(
-            [
-                "yt-dlp", "--no-playlist", "--no-warnings", "-f", "bestaudio/best",
-                "--write-thumbnail", "--convert-thumbnails", "jpg",
-                "--socket-timeout", "25", "-o", str(staging / "source.%(ext)s"),
-                clean_url,
-            ],
+            [*dl_cmd, clean_url],
             capture_output=True, text=True, timeout=config.YTDLP_TIMEOUT_S, check=False,
         )
         if dl_proc.returncode != 0:
-            msg = dl_proc.stderr.strip()[-300:]
-            raise IngestError(f"Track download failed: {msg}")
-
-        audio_files = [
+            raise IngestError(f"Track download failed: {dl_proc.stderr.strip()[-300:]}")
+        media_files = [
             p for p in staging.iterdir()
             if p.is_file() and p.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".json"}
         ]
-        if not audio_files:
+        if not media_files:
             raise IngestError("No downloadable audio stream was found for this link.")
 
-        audio_out = song_dir / "audio.ogg"
-        cover_out = song_dir / "cover.jpg"
-        _transcode_to_ogg(audio_files[0], audio_out)
+        raw_file = media_files[0]
+        audio_out, cover_out = song_dir / "audio.ogg", song_dir / "cover.jpg"
+        _transcode_to_ogg(raw_file, audio_out)
+        duration_ms = _probe_duration_ms(audio_out) or int((info.get("duration") or 0) * 1000)
+
         thumbs = sorted(staging.glob("source*.jpg")) + sorted(staging.glob("source*.png"))
+        has_thumb = any(t.exists() and t.stat().st_size > 0 for t in thumbs)
+        if not has_thumb and is_video_platform and has_video_stream(raw_file):
+            frame_tmp = staging / "frame.jpg"
+            if _extract_cover_frame(raw_file, frame_tmp, duration_ms):
+                thumbs.append(frame_tmp)
         _normalize_cover(thumbs, cover_out, title, artist)
+
+        if is_video_platform and has_video_stream(raw_file):
+            target_mp4 = song_dir / "video.mp4"
+            if transcode_synced_video(raw_file, target_mp4, max_duration_s=600):
+                video_out, video_synced = target_mp4, True
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
-    duration_ms = _probe_duration_ms(audio_out) or int((info.get("duration") or 0) * 1000)
     if duration_ms <= 0:
         raise IngestError("Downloaded audio appears empty or unreadable.")
-
     return IngestedSong(
-        song_id=song_id,
-        title=title,
-        artist=artist,
-        source=source,
-        source_url=clean_url,
-        duration_ms=duration_ms,
-        song_dir=song_dir,
-        audio_path=audio_out,
-        cover_path=cover_out,
+        song_id=song_id, title=title, artist=artist, source=source,
+        source_url=clean_url, duration_ms=duration_ms, song_dir=song_dir,
+        audio_path=audio_out, cover_path=cover_out,
+        video_path=video_out, video_synced=video_synced,
     )
 
 
 def ingest_upload(
-    filename: str,
-    payload: bytes,
-    title: str | None = None,
-    artist: str | None = None,
-    base_dir: Path | None = None,
+    filename: str, payload: bytes, title: str | None = None,
+    artist: str | None = None, base_dir: Path | None = None,
 ) -> IngestedSong:
-    """Validate and convert an uploaded audio file (<= 50 MiB) into library storage."""
+    """Validate and convert an uploaded audio/video file (<= 50 MiB)."""
     if not payload:
         raise IngestError("Uploaded file is empty.")
     if len(payload) > config.MAX_UPLOAD_BYTES:
@@ -260,31 +255,36 @@ def ingest_upload(
     song_dir.mkdir(parents=True, exist_ok=True)
 
     raw_path = song_dir / f"_raw{ext}"
-    audio_out = song_dir / "audio.ogg"
-    cover_out = song_dir / "cover.jpg"
+    audio_out, cover_out = song_dir / "audio.ogg", song_dir / "cover.jpg"
+    video_out: Path | None = None
+    video_synced = False
+    got_cover = False
     try:
         raw_path.write_bytes(payload)
         _transcode_to_ogg(raw_path, audio_out)
+        duration_ms = _probe_duration_ms(audio_out)
+        if ext in _VIDEO_UPLOAD_EXTS and has_video_stream(raw_path):
+            target_mp4 = song_dir / "video.mp4"
+            if transcode_synced_video(raw_path, target_mp4, max_duration_s=600):
+                video_out, video_synced = target_mp4, True
+            frame_tmp = song_dir / "_frame.jpg"
+            if _extract_cover_frame(raw_path, frame_tmp, duration_ms):
+                got_cover = _normalize_cover([frame_tmp], cover_out, clean_title, clean_artist)
+            frame_tmp.unlink(missing_ok=True)
     except Exception:
         shutil.rmtree(song_dir, ignore_errors=True)
         raise
     finally:
         raw_path.unlink(missing_ok=True)
 
-    _write_fallback_cover(cover_out, clean_title, clean_artist)
-    duration_ms = _probe_duration_ms(audio_out)
+    if not got_cover:
+        _write_fallback_cover(cover_out, clean_title, clean_artist)
     if duration_ms <= 0:
         shutil.rmtree(song_dir, ignore_errors=True)
         raise IngestError("Could not decode audio duration from upload.")
-
     return IngestedSong(
-        song_id=song_id,
-        title=clean_title,
-        artist=clean_artist,
-        source="upload",
-        source_url=None,
-        duration_ms=duration_ms,
-        song_dir=song_dir,
-        audio_path=audio_out,
-        cover_path=cover_out,
+        song_id=song_id, title=clean_title, artist=clean_artist, source="upload",
+        source_url=None, duration_ms=duration_ms, song_dir=song_dir,
+        audio_path=audio_out, cover_path=cover_out,
+        video_path=video_out, video_synced=video_synced,
     )

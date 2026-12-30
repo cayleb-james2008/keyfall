@@ -1,23 +1,13 @@
 import type { ClockSource } from '../core/timingClock';
 
 export interface AudioSpectrum {
-  bass: number;
-  mid: number;
-  high: number;
-  bins: Uint8Array;
-  playing: boolean;
-  timeSec: number;
+  bass: number; mid: number; high: number; bins: Uint8Array; playing: boolean; timeSec: number;
 }
 
-const SPECTRUM_FFT_SIZE = 256;
-const SPECTRUM_BIN_COUNT = SPECTRUM_FFT_SIZE / 2;
-const PREVIEW_LOOP_SPAN_SEC = 24;
-const MAX_CACHE_BUFFERS = 6;
+const SPECTRUM_FFT_SIZE = 256, SPECTRUM_BIN_COUNT = SPECTRUM_FFT_SIZE / 2;
+const PREVIEW_LOOP_SPAN_SEC = 24, MAX_CACHE_BUFFERS = 6;
 
-/**
- * Web Audio playback engine with hardware-clock access, playback rate control,
- * instant seek/pause, and real-time scrubbable chorus preview looping.
- */
+/** Web Audio playback engine with hardware-clock access, rate control, seek/pause, and preview loop. */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null; private musicGain: GainNode | null = null;
@@ -34,7 +24,7 @@ export class AudioEngine {
   private startCtxTime = 0; private startOffsetSec = 0; private pausedOffsetSec = 0;
   private previewLoopStartSec = 0; private previewLoopEndSec = 0; private previewCursorMs = 0;
   private pendingPreviewSeekMs: number | null = null;
-  private loadRequestId = 0; private previewRequestId = 0;
+  private loadRequestId = 0; private previewRequestId = 0; private fadeToken = 0;
   private masterVol = 0.85; private musicVol = 0.8; private muted = false;
 
   ensureContext(): AudioContext {
@@ -123,13 +113,11 @@ export class AudioEngine {
     } catch { return null; }
   }
 
-  getDurationMs(): number {
-    return this.buffer ? this.buffer.duration * 1000 : 0;
-  }
+  getDurationMs(): number { return this.buffer ? this.buffer.duration * 1000 : 0; }
 
   play(offsetMs = 0, rate = 1.0, fadeInMs = 0, startDelaySec = 0): void {
     if (!this.buffer) return;
-    this.previewRequestId++;
+    this.previewRequestId++; this.fadeToken++;
     this.pendingPreviewSeekMs = null;
     const ctx = this.ensureContext();
     this.stopSource();
@@ -194,6 +182,7 @@ export class AudioEngine {
   }
 
   private startPreviewSource(buf: AudioBuffer, startSec: number, fadeInSec: number): void {
+    this.fadeToken++;
     const ctx = this.ensureContext();
     this.stopSource();
     const dur = Math.max(0.1, buf.duration);
@@ -219,7 +208,7 @@ export class AudioEngine {
   }
 
   stopPreview(fadeOutMs = 300): void {
-    this.previewRequestId++;
+    this.previewRequestId++; this.fadeToken++;
     this.pendingPreviewSeekMs = null;
     if (!this.isPreview || !this.ctx || !this.musicGain) { this.stop(); return; }
     this.previewCursorMs = this.getPreviewTimeMs();
@@ -240,9 +229,7 @@ export class AudioEngine {
 
   pause(): void {
     if (!this.playing) return;
-    this.pausedOffsetSec = this.getCurrentTimeSec();
-    this.stopSource();
-    this.playing = false;
+    this.pausedOffsetSec = this.getCurrentTimeSec(); this.stopSource(); this.playing = false;
   }
 
   resume(): void {
@@ -250,13 +237,23 @@ export class AudioEngine {
     this.play(this.pausedOffsetSec * 1000, this.rate, 15);
   }
 
+  fadeOutAndStop(fadeMs = 650): void {
+    this.previewRequestId++; this.pendingPreviewSeekMs = null;
+    if (!this.ctx || !this.musicGain || !this.source) { this.stop(); return; }
+    const token = ++this.fadeToken, prevSrc = this.source, t = this.ctx.currentTime, ms = Math.max(0, fadeMs);
+    this.musicGain.gain.cancelScheduledValues(t);
+    this.musicGain.gain.setValueAtTime(Math.max(0.0001, this.musicGain.gain.value), t);
+    this.musicGain.gain.linearRampToValueAtTime(0.0001, t + ms / 1000);
+    window.setTimeout(() => {
+      if (this.fadeToken === token && this.source === prevSrc) {
+        this.stopSource(); this.playing = false; this.isPreview = false;
+      }
+    }, ms + 25);
+  }
+
   stop(): void {
-    this.previewRequestId++;
-    this.pendingPreviewSeekMs = null;
-    this.stopSource();
-    this.playing = false;
-    this.isPreview = false;
-    this.pausedOffsetSec = 0;
+    this.previewRequestId++; this.fadeToken++; this.pendingPreviewSeekMs = null;
+    this.stopSource(); this.playing = false; this.isPreview = false; this.pausedOffsetSec = 0;
   }
 
   getCurrentTimeSec(): number {

@@ -45,7 +45,7 @@ FFMPEG_TIMEOUT_S = 90
 NEURAL_TIMEOUT_S = 240
 
 ALLOWED_AUDIO_EXTENSIONS = frozenset({
-    ".mp3", ".ogg", ".opus", ".wav", ".flac", ".m4a", ".aac", ".webm", ".mp4",
+    ".mp3", ".ogg", ".opus", ".wav", ".flac", ".m4a", ".aac", ".webm", ".mp4", ".mov",
 })
 
 ALLOWED_HOSTS = frozenset({

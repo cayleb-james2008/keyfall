@@ -60,6 +60,10 @@ export function formatMapperLabel(source: SourceKind, engine?: string): string {
       return 'SoundCloud AI';
     case 'youtube':
       return 'YouTube AI';
+    case 'instagram':
+      return 'Instagram Edit';
+    case 'tiktok':
+      return 'TikTok Edit';
     case 'upload':
       return 'Local Audio AI';
     case 'osz':
