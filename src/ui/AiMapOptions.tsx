@@ -1,5 +1,16 @@
-const DIFF_OPTIONS = ['Normal', 'Hard', 'Expert'];
-const STYLE_PRESETS = ['Balanced', 'Chordjack', 'Jumpstream', 'Tech / LN', 'Pure Rice'];
+const MODE_OPTIONS: ReadonlyArray<{ id: 'mania' | 'std' | 'both'; label: string }> = [
+  { id: 'mania', label: '4K' },
+  { id: 'std', label: 'STD' },
+  { id: 'both', label: 'BOTH' },
+];
+
+const DIFF_OPTIONS = ['Normal', 'Hard', 'Expert'] as const;
+const STYLE_PRESETS = ['Balanced', 'Chordjack', 'Jumpstream', 'Tech / LN', 'Pure Rice'] as const;
+
+const ENGINE_OPTIONS: ReadonlyArray<{ id: 'neural' | 'dsp'; label: string; hint: string }> = [
+  { id: 'neural', label: 'MAPPERATORINATOR ROCM', hint: 'GPU' },
+  { id: 'dsp', label: 'FAST DSP', hint: '<3S' },
+];
 
 interface AiMapOptionsProps {
   targetMode: 'mania' | 'std' | 'both';
@@ -23,76 +34,81 @@ export function AiMapOptions({
   onStylePreset,
 }: AiMapOptionsProps) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
       <div className="field-group">
-        <label htmlFor="ai-mode-select" className="field-label">
-          Target Mode
-        </label>
-        <select
-          id="ai-mode-select"
-          className="field-select"
-          value={targetMode}
-          onChange={(e) => onTargetMode(e.target.value as 'mania' | 'std' | 'both')}
-        >
-          <option value="both">Both (4K Mania + osu! Standard)</option>
-          <option value="mania">4K Mania only</option>
-          <option value="std">osu! Standard only</option>
-        </select>
-      </div>
-
-      <div className="field-group">
-        <label htmlFor="ai-engine-select" className="field-label">
-          Mapping Engine
-        </label>
-        <select
-          id="ai-engine-select"
-          className="field-select"
-          value={engine}
-          onChange={(e) => onEngine(e.target.value as 'neural' | 'dsp')}
-        >
-          <option value="neural">Mapperatorinator Neural AI</option>
-          <option value="dsp">Fast Musical DSP (&lt;3s)</option>
-        </select>
-      </div>
-
-      <div className="field-group">
-        <span className="field-label">Difficulties</span>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {DIFF_OPTIONS.map((d) => (
+        <span className="field-label">Mode</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }} role="group" aria-label="Target mode">
+          {MODE_OPTIONS.map((opt) => (
             <button
-              key={d}
+              key={opt.id}
               type="button"
-              aria-pressed={difficulties.includes(d)}
-              className={difficulties.includes(d) ? 'diff-pill' : 'mod-chip'}
-              style={
-                difficulties.includes(d)
-                  ? { borderColor: 'var(--accent-cyan)', background: 'var(--bg-active)' }
-                  : undefined
-              }
-              onClick={() => onToggleDiff(d)}
+              aria-pressed={targetMode === opt.id}
+              data-testid={`ai-mode-${opt.id}`}
+              className="k-btn k-btn--sm"
+              onClick={() => onTargetMode(opt.id)}
             >
-              {d}
+              {opt.label}
             </button>
           ))}
         </div>
       </div>
 
       <div className="field-group">
-        <label htmlFor="ai-style-select" className="field-label">
-          4K Style Preset
-        </label>
-        <select
-          id="ai-style-select"
-          className="field-select"
-          value={stylePreset}
-          onChange={(e) => onStylePreset(e.target.value)}
-        >
-          {STYLE_PRESETS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
+        <span className="field-label">Difficulties</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }} role="group" aria-label="Difficulties">
+          {DIFF_OPTIONS.map((diff) => (
+            <button
+              key={diff}
+              type="button"
+              aria-pressed={difficulties.includes(diff)}
+              data-testid={`ai-diff-${diff.toLowerCase()}`}
+              className="k-btn k-btn--sm"
+              onClick={() => onToggleDiff(diff)}
+            >
+              {diff}
+            </button>
           ))}
-        </select>
+        </div>
+      </div>
+
+      <div className="field-group" style={{ gridColumn: '1 / -1' }}>
+        <span className="field-label">4K Style</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }} role="group" aria-label="4K style preset">
+          {STYLE_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={stylePreset === preset}
+              disabled={targetMode === 'std'}
+              className="k-btn k-btn--sm"
+              style={{ flex: '1 1 auto' }}
+              onClick={() => onStylePreset(preset)}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="field-group" style={{ gridColumn: '1 / -1' }}>
+        <span className="field-label">Engine</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }} role="group" aria-label="Mapping engine">
+          {ENGINE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={engine === opt.id}
+              data-engine={opt.id}
+              data-testid={`ai-engine-${opt.id}`}
+              className="k-btn"
+              style={{ justifyContent: 'space-between' }}
+              onClick={() => onEngine(opt.id)}
+            >
+              <span>{opt.label}</span>
+              <span className="tabular" style={{ fontSize: 10, opacity: 0.72 }}>{opt.hint}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

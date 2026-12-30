@@ -55,20 +55,23 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     clock.setOffsetMs(opts.audioOffsetMs);
     clockRef.current = clock;
     const svTimeline = new SvTimeline(session.beatmap.timingPoints);
+    const scrollPosFn = (t: number) => svTimeline.timeToScrollPosition(t);
 
     const onJudge = (ev: { judgment: string }) => {
       if (ev.judgment !== 'MISS') hitsoundRef.current.playHit();
       else hitsoundRef.current.playComboBreak();
     };
-
-    const maniaEngine = session.beatmap.mode === 'mania'
-      ? new ManiaEngine(session.beatmap, session.mods, { songId: session.song.id, difficultyId: session.diffId, callbacks: { onJudgment: onJudge } })
-      : null;
-    const stdEngine = session.beatmap.mode === 'std'
-      ? new StdEngine(session.beatmap, session.mods, { songId: session.song.id, difficultyId: session.diffId, callbacks: { onJudgment: onJudge } })
-      : null;
+    const engOpts = { songId: session.song.id, difficultyId: session.diffId, callbacks: { onJudgment: onJudge } };
+    const maniaEngine = session.beatmap.mode === 'mania' ? new ManiaEngine(session.beatmap, session.mods, engOpts) : null;
+    const stdEngine = session.beatmap.mode === 'std' ? new StdEngine(session.beatmap, session.mods, engOpts) : null;
     maniaRef.current = maniaEngine;
     stdRef.current = stdEngine;
+
+    const maniaNotes = maniaEngine ? maniaEngine.notes.map((n) => n.note) : [];
+    const stdObjects = stdEngine ? stdEngine.objects.map((o) => o.obj) : [];
+    const activeNoteIds = new Set<number>();
+    const heldNoteIds = new Set<number>();
+    const completedIds = new Set<number>();
 
     const onResize = () => {
       if (!app || !host) return;
@@ -87,7 +90,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
       await app.init({
         width: host.clientWidth || window.innerWidth,
         height: host.clientHeight || window.innerHeight,
-        backgroundColor: 0x05070b,
+        backgroundColor: 0x000000,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,
@@ -98,24 +101,18 @@ export function useGameplayController(opts: GameplayControllerOptions) {
 
       if (maniaEngine) {
         maniaRenderer = createManiaRenderer({
-          skin: opts.skin,
-          keyLabels: opts.keybinds.map(keyCodeToLabel) as [string, string, string, string],
-          upscroll: opts.upscroll,
-          scrollSpeed: opts.scrollSpeed,
-          laneCoverPct: opts.laneCoverPct,
-          bgDim: opts.bgDimPct / 100,
-          reduceMotion: opts.reduceMotion,
-          coverUrl: session.song.coverUrl,
+          skin: opts.skin, keyLabels: opts.keybinds.map(keyCodeToLabel) as [string, string, string, string],
+          upscroll: opts.upscroll, scrollSpeed: opts.scrollSpeed, laneCoverPct: opts.laneCoverPct,
+          bgDim: opts.bgDimPct / 100, reduceMotion: opts.reduceMotion, coverUrl: session.song.coverUrl,
+          timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
         });
         maniaRenderer.resize(app.screen.width, app.screen.height);
         app.stage.addChild(maniaRenderer.root);
       } else if (stdEngine) {
         stdRenderer = createStdRenderer({
-          skin: opts.skin,
-          bgDim: opts.bgDimPct / 100,
-          reduceMotion: opts.reduceMotion,
-          ar: session.beatmap.ar,
-          cs: session.beatmap.cs,
+          skin: opts.skin, bgDim: opts.bgDimPct / 100, reduceMotion: opts.reduceMotion,
+          ar: session.beatmap.ar, cs: session.beatmap.cs, coverUrl: session.song.coverUrl,
+          timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
         });
         stdRenderer.resize(app.screen.width, app.screen.height);
         app.stage.addChild(stdRenderer.root);
@@ -126,6 +123,10 @@ export function useGameplayController(opts: GameplayControllerOptions) {
       clock.start(0);
 
       let renderErrorLogged = false;
+      const logOnce = (tag: string, err: unknown) => {
+        if (!renderErrorLogged) { renderErrorLogged = true; console.error(tag, err); }
+      };
+
       const tick = (now: number) => {
         if (cancelled) return;
         const frameMs = now - lastFrameMs;
@@ -143,55 +144,45 @@ export function useGameplayController(opts: GameplayControllerOptions) {
           } else {
             if (!clock.isRunning()) { clock.resume(); opts.audioEngine.resume(); }
             const songMs = clock.nowMs();
+            const bassEnergy = typeof opts.audioEngine.getAudioSpectrum === 'function'
+              ? opts.audioEngine.getAudioSpectrum().bass
+              : 0;
+
             if (maniaEngine && maniaRenderer) {
               maniaEngine.update(songMs);
               const snap = maniaEngine.getSnapshot();
+              activeNoteIds.clear();
+              heldNoteIds.clear();
+              for (const ns of maniaEngine.notes) {
+                if (ns.state === 'pending' || ns.state === 'holding') activeNoteIds.add(ns.note.id);
+                if (ns.state === 'holding') heldNoteIds.add(ns.note.id);
+              }
               try {
                 maniaRenderer.update({
-                  notes: maniaEngine.notes.map((n) => n.note),
-                  snapshot: snap,
-                  scrollPosFn: (t) => svTimeline.timeToScrollPosition(t),
-                  dtSeconds: dt,
-                  hidden: session.mods.hidden,
+                  notes: maniaNotes, activeNoteIds, heldNoteIds, snapshot: snap, scrollPosFn, dtSeconds: dt, bassEnergy,
+                  timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm, hidden: session.mods.hidden,
                 });
-              } catch (err) {
-                if (!renderErrorLogged) {
-                  renderErrorLogged = true;
-                  console.error('[keyfall] mania render error:', err);
-                }
-              }
+              } catch (err) { logOnce('[keyfall] mania render error:', err); }
               if (now - lastHudPush > 50) { lastHudPush = now; setSnapshot(snap); }
               if (maniaEngine.isFinished(songMs)) { opts.audioEngine.stop(); opts.onFinish(maniaEngine.buildResult()); return; }
             } else if (stdEngine && stdRenderer) {
               stdEngine.update(songMs);
               const snap = stdEngine.getSnapshot();
-              const completed = new Set<number>();
-              for (const os of stdEngine.objects) { if (os.state === 'hit' || os.state === 'missed') completed.add(os.obj.id); }
+              completedIds.clear();
+              for (const os of stdEngine.objects) {
+                if (os.state === 'hit' || os.state === 'missed') completedIds.add(os.obj.id);
+              }
               try {
                 stdRenderer.update({
-                  objects: stdEngine.objects.map((o) => o.obj),
-                  completedIds: completed,
-                  snapshot: snap,
-                  cursor: stdEngine.cursor,
-                  dtSeconds: dt,
-                  hidden: session.mods.hidden,
+                  objects: stdObjects, completedIds, snapshot: snap, cursor: stdEngine.cursor, dtSeconds: dt,
+                  bassEnergy, timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm, hidden: session.mods.hidden,
                 });
-              } catch (err) {
-                if (!renderErrorLogged) {
-                  renderErrorLogged = true;
-                  console.error('[keyfall] std render error:', err);
-                }
-              }
+              } catch (err) { logOnce('[keyfall] std render error:', err); }
               if (now - lastHudPush > 50) { lastHudPush = now; setSnapshot(snap); }
               if (stdEngine.isFinished(songMs)) { opts.audioEngine.stop(); opts.onFinish(stdEngine.buildResult()); return; }
             }
           }
-        } catch (err) {
-          if (!renderErrorLogged) {
-            renderErrorLogged = true;
-            console.error('[keyfall] tick error:', err);
-          }
-        }
+        } catch (err) { logOnce('[keyfall] tick error:', err); }
         if (!cancelled) rafId = requestAnimationFrame(tick);
       };
 
@@ -270,13 +261,9 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     const nowMs = clockRef.current.nowMs();
     if (maniaRef.current) {
       const lane = opts.keybinds.indexOf(code);
-      if (lane !== -1) {
-        if (down) maniaRef.current.handleLaneDown(lane, nowMs);
-        else maniaRef.current.handleLaneUp(lane, nowMs);
-      }
+      if (lane !== -1) { if (down) maniaRef.current.handleLaneDown(lane, nowMs); else maniaRef.current.handleLaneUp(lane, nowMs); }
     } else if (stdRef.current) {
-      if (down) stdRef.current.handleClickDown(code, nowMs);
-      else stdRef.current.handleClickUp(code, nowMs);
+      if (down) stdRef.current.handleClickDown(code, nowMs); else stdRef.current.handleClickUp(code, nowMs);
     }
   }, [opts.keybinds]);
 

@@ -1,5 +1,14 @@
 import type { JudgmentType } from '../types/replay';
 
+export const FONT_DISPLAY = 'Saira, Archivo, system-ui, sans-serif';
+export const FONT_MONO = '"Share Tech Mono", "JetBrains Mono", ui-monospace, monospace';
+
+export const KAIROS_INK = 0xf4f4f2;
+export const KAIROS_CYAN = 0x38bdf8;
+export const KAIROS_EMBER = 0xff6a2b;
+export const KAIROS_UP = 0x37b87c;
+export const KAIROS_DOWN = 0xf0505b;
+
 export function hexToNumber(hex: string, fallback = 0x38bdf8): number {
   const clean = hex.trim().replace(/^#/, '');
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
@@ -26,12 +35,12 @@ export function easeOutBack(t: number): number {
 }
 
 export const JUDGMENT_COLORS: Record<JudgmentType, number> = {
-  MAX: 0x38bdf8,
-  '300': 0xf8fafc,
-  '200': 0x34d399,
-  '100': 0xfbbf24,
-  '50': 0xfb923c,
-  MISS: 0xf43f5e,
+  MAX: KAIROS_CYAN,
+  '300': KAIROS_INK,
+  '200': KAIROS_UP,
+  '100': 0xf5a524,
+  '50': KAIROS_EMBER,
+  MISS: KAIROS_DOWN,
 };
 
 export const JUDGMENT_LABELS: Record<JudgmentType, string> = {

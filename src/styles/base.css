@@ -1,3 +1,5 @@
+@import './primitives.css';
+
 *,
 *::before,
 *::after {
@@ -10,13 +12,43 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background: var(--bg-obsidian);
-  color: var(--text-primary);
+  background: var(--bg-ground);
+  color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.42;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+}
+
+::selection {
+  background: var(--ink);
+  color: #000000;
+}
+
+/* Monochrome thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) #000000;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink);
 }
 
 .tabular {
@@ -36,104 +68,101 @@ button {
   cursor: pointer;
   min-height: 28px;
   min-width: 28px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-primary);
-  padding: 6px 12px;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: #000000;
+  color: var(--ink);
+  padding: 5px 11px;
+  transition: background-color 110ms var(--ease-snap), border-color 110ms var(--ease-snap), color 110ms var(--ease-snap);
 }
 
 button:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
 }
 
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-cyan);
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 
+/* Legacy button utility bridges mapped to sharp Kairos grammar */
 .btn-primary {
-  background: var(--accent-cyan);
-  color: #061018;
-  border-color: transparent;
-  font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  background: var(--ink);
+  color: #000000;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  font-family: var(--font-wide);
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-cyan-bright);
-  border-color: transparent;
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
 }
 
 .btn-amber {
-  background: var(--accent-amber-soft);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #fcd34d;
+  background: #000000;
+  border: 1px solid var(--call);
+  border-radius: 0;
+  color: var(--call);
+}
+
+.btn-amber:hover:not(:disabled) {
+  background: var(--call);
+  border-color: var(--call);
+  color: #000000;
 }
 
 .btn-ghost {
   background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
+  border: 1px solid var(--hair);
+  border-radius: 0;
+  color: var(--soft);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-color: var(--border-hairline);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  border: 1px solid var(--border-hairline);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-secondary);
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 0;
+  border: 1px solid var(--hair);
+  background: #050608;
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.pill-cyan {
-  color: var(--accent-cyan-bright);
-  border-color: rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.1);
-}
-
-.pill-amber {
-  color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.1);
-}
-
-.pill-emerald {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.35);
-  background: rgba(52, 211, 153, 0.1);
-}
+.pill-cyan { color: var(--cyan); border-color: var(--cyan); }
+.pill-amber { color: var(--call); border-color: var(--call); }
+.pill-emerald { color: var(--up); border-color: var(--up); }
 
 .app-shell {
   position: relative;
-  height: 100%;
+  height: 100dvh;
   width: 100%;
   overflow: hidden;
-  background: var(--bg-obsidian);
+  background: var(--bg-ground);
 }
 
 .sr-only {
@@ -148,17 +177,38 @@ button:disabled {
   border: 0;
 }
 
+/* Native dialog as a sharp Kairos corner-bracketed instrument plate */
 dialog.kf-dialog {
   padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--bg-panel-solid);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-modal);
-  max-width: min(820px, calc(100vw - 32px));
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  color: var(--ink);
+  max-width: min(860px, calc(100vw - 32px));
   width: 100%;
-  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 36px);
   overflow: auto;
+  --k-c: linear-gradient(var(--ink) 0 0);
+  --k-arm: 14px;
+  --k-t: 2px;
+  background-color: #050608;
+  background-image:
+    var(--k-c), var(--k-c),
+    var(--k-c), var(--k-c),
+    var(--k-c), var(--k-c),
+    var(--k-c), var(--k-c);
+  background-position:
+    0 0, 0 0,
+    100% 0, 100% 0,
+    0 100%, 0 100%,
+    100% 100%, 100% 100%;
+  background-size:
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm),
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm),
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm),
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box;
 }
 
 dialog.kf-dialog:modal {
@@ -166,8 +216,7 @@ dialog.kf-dialog:modal {
 }
 
 dialog.kf-dialog::backdrop {
-  background: rgba(5, 7, 11, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.84);
   overflow: hidden;
   overscroll-behavior: contain;
 }

@@ -1,0 +1,79 @@
+/* Results Telemetry Debrief (pure #000, zero rounded cards) */
+
+.results-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  padding: 32px 40px;
+  background: #000000;
+}
+
+.results-container {
+  width: 100%;
+  max-width: 1240px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.results-title {
+  margin: 0;
+  font-family: var(--font-wide);
+  font-size: 26px;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.results-main-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.88fr) minmax(0, 1.35fr);
+  gap: 26px;
+  align-items: start;
+}
+
+.grade-emblem {
+  font-family: var(--font-figure);
+  font-size: 104px;
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 0.82;
+  letter-spacing: -0.05em;
+  min-width: 108px;
+}
+
+.results-big-readout {
+  font-family: var(--font-figure);
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 0.94;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.scatter-canvas {
+  width: 100%;
+  height: 310px;
+  display: block;
+  background: #000000;
+  border: 1px solid var(--hair);
+}
+
+.results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .results-main-grid {
+    grid-template-columns: 1fr;
+  }
+}

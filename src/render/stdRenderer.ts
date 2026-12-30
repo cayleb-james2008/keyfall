@@ -1,160 +1,162 @@
-import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
-import type { StdObject, StdSlider, Vec2 } from '../types/beatmap';
-import type { GameSnapshot } from '../types/replay';
-import type { SkinConfig } from '../types/skin';
-import { clamp, hexToNumber, JUDGMENT_COLORS, JUDGMENT_LABELS } from './colorUtils';
+import { Container, Graphics, Sprite } from 'pixi.js';
+import type { StdObject, TimingPoint, Vec2 } from '../types/beatmap';
+import { clamp, hexToNumber, KAIROS_CYAN, KAIROS_INK } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
 import { ParticleSystem } from './particleSystem';
 import { createSkinTexturePack, type SkinTexturePack } from './skinTextures';
+import { StageBackdrop } from './stageBackdrop';
+import {
+  arToPreempt,
+  createStdCircleSlot,
+  csToRadius,
+  drawStdCursorTrail,
+  drawStdFollowPoints,
+  drawStdPlayfieldFrame,
+  drawStdSliderBody,
+  drawStdSpinnerDisc,
+  type StdCircleSlot,
+  type StdRenderFrame,
+  type StdRenderOptions,
+} from './stdDrawHelpers';
+import { StdHud } from './stdHud';
 
-export interface StdRenderOptions {
-  skin: SkinConfig;
-  bgDim?: number;
-  reduceMotion?: boolean;
-  ar?: number;
-  cs?: number;
-}
+export type { StdRenderFrame, StdRenderOptions } from './stdDrawHelpers';
 
-export interface StdRenderFrame {
-  objects: readonly StdObject[];
-  completedIds?: ReadonlySet<number>;
-  snapshot: GameSnapshot;
-  cursor: Vec2;
-  spinnerRpm?: number;
-  spinnerProgress?: number;
-  dtSeconds: number;
-  hidden?: boolean;
-}
-
-function arToPreempt(ar: number): number {
-  return ar < 5 ? 1200 + (600 * (5 - ar)) / 5 : ar === 5 ? 1200 : 1200 - (750 * (ar - 5)) / 5;
-}
-
-function csToRadius(cs: number): number {
-  return 54.4 - 4.48 * cs;
-}
-
-function sampleSliderAt(slider: StdSlider, progress01: number): Vec2 {
-  const path = slider.sampledPath;
-  if (path.length === 0) return { x: slider.x, y: slider.y };
-  if (path.length === 1) return path[0];
-  const target = clamp(progress01, 0, 1) * slider.totalLength;
-  const lens = slider.pathLengths;
-  for (let i = 1; i < path.length; i++) {
-    const l0 = lens[i - 1] ?? 0;
-    const l1 = lens[i] ?? slider.totalLength;
-    if (l1 >= target) {
-      const t = l1 > l0 ? (target - l0) / (l1 - l0) : 0;
-      return { x: path[i - 1].x + (path[i].x - path[i - 1].x) * t, y: path[i - 1].y + (path[i].y - path[i - 1].y) * t };
-    }
-  }
-  return path[path.length - 1];
-}
+const TRAIL_CAP = 18;
 
 export class StdRenderer {
   public readonly root = new Container();
+  private readonly backdrop: StageBackdrop;
   private readonly playfield = new Container();
   private readonly frameGfx = new Graphics();
   private readonly followGfx = new Graphics();
   private readonly sliderGfx = new Graphics();
+  private readonly reverseLayer = new Container();
   private readonly objectLayer = new Container();
   private readonly spinnerGfx = new Graphics();
-  private readonly spinnerText: Text;
   private readonly trailGfx = new Graphics();
   private readonly cursorSprite: Sprite;
-  private readonly judgeText: Text;
+  private readonly hud = new StdHud();
   private readonly particles = new ParticleSystem();
   private readonly errorBar = new HitErrorBar();
-  private readonly circlePool: Array<{ root: Container; fill: Sprite; overlay: Sprite; approach: Sprite; num: Text }> = [];
+  private readonly circlePool: StdCircleSlot[] = [];
+  private readonly reversePool: Sprite[] = [];
+  private readonly visibleScratch: StdObject[] = [];
+  private readonly vecScratch: Vec2 = { x: 0, y: 0 };
+
+  private readonly trailX = new Float32Array(TRAIL_CAP);
+  private readonly trailY = new Float32Array(TRAIL_CAP);
+  private trailHead = 0;
+  private trailCount = 0;
 
   private textures: SkinTexturePack;
-  private opts: Required<StdRenderOptions>;
-  private trail: Vec2[] = [];
+  private opts: Required<Omit<StdRenderOptions, 'coverUrl' | 'timingPoints' | 'bpm'>> & {
+    coverUrl?: string;
+    timingPoints?: readonly TimingPoint[];
+    bpm?: number;
+  };
   private pfScale = 1;
   private pfX = 0;
   private pfY = 0;
   private width = 1280;
   private height = 720;
-  private lastJudgeStamp = -1;
-  private judgeTimer = 0;
+  private spinnerAngle = 0;
 
   constructor(options: StdRenderOptions) {
     this.opts = {
       skin: options.skin,
-      bgDim: options.bgDim ?? 0.78,
+      bgDim: options.bgDim ?? 0.8,
       reduceMotion: options.reduceMotion ?? false,
       ar: options.ar ?? 8.5,
       cs: options.cs ?? 4,
+      coverUrl: options.coverUrl,
+      timingPoints: options.timingPoints,
+      bpm: options.bpm,
     };
     this.textures = createSkinTexturePack(this.opts.skin);
     this.particles.setReduceMotion(this.opts.reduceMotion);
+    this.backdrop = new StageBackdrop(this.opts.skin.colors.stageBg, this.opts.bgDim, this.opts.coverUrl, this.opts.reduceMotion);
+    this.backdrop.setAccent(this.opts.skin.colors.accent);
 
     this.cursorSprite = new Sprite(this.textures.customCursor ?? this.textures.cursor);
     this.cursorSprite.anchor.set(0.5);
 
-    this.spinnerText = new Text({
-      text: '',
-      style: new TextStyle({ fontFamily: 'JetBrains Mono, monospace', fontSize: 18, fontWeight: '700', fill: '#F8FAFC' }),
-    });
-    this.spinnerText.anchor.set(0.5);
-
-    this.judgeText = new Text({
-      text: '',
-      style: new TextStyle({ fontFamily: 'Space Grotesk, Inter, sans-serif', fontSize: 28, fontWeight: '800', letterSpacing: 2, fill: '#38BDF8' }),
-    });
-    this.judgeText.anchor.set(0.5);
-
-    this.playfield.addChild(this.frameGfx, this.followGfx, this.sliderGfx, this.objectLayer, this.spinnerGfx, this.spinnerText, this.particles.container, this.trailGfx, this.cursorSprite);
-    this.root.addChild(this.playfield, this.judgeText, this.errorBar.container);
+    this.playfield.addChild(
+      this.frameGfx, this.followGfx, this.sliderGfx, this.reverseLayer,
+      this.objectLayer, this.spinnerGfx, this.hud.spinnerOverlay,
+      this.particles.container, this.trailGfx, this.cursorSprite,
+    );
+    this.root.addChild(this.backdrop.container, this.playfield, this.hud.container, this.errorBar.container);
     this.resize(this.width, this.height);
   }
 
-  private getCircle(idx: number) {
+  private getCircle(idx: number): StdCircleSlot {
     while (this.circlePool.length <= idx) {
-      const root = new Container();
-      const fill = new Sprite(this.textures.hitCircle);
-      const overlay = new Sprite(this.textures.hitCircleOverlay);
-      const approach = new Sprite(this.textures.approachRing);
-      const num = new Text({
-        text: '1',
-        style: new TextStyle({ fontFamily: 'Space Grotesk, Inter, sans-serif', fontSize: 28, fontWeight: '800', fill: '#090C12' }),
-      });
-      fill.anchor.set(0.5);
-      overlay.anchor.set(0.5);
-      approach.anchor.set(0.5);
-      num.anchor.set(0.5);
-      root.addChild(fill, overlay, num, approach);
-      root.visible = false;
-      this.objectLayer.addChild(root);
-      this.circlePool.push({ root, fill, overlay, approach, num });
+      this.circlePool.push(createStdCircleSlot(this.textures, this.objectLayer));
     }
     return this.circlePool[idx];
   }
 
+  private placeReverseArrow(idx: number, x: number, y: number, rot: number, size: number, alpha: number): void {
+    while (this.reversePool.length <= idx) {
+      const sp = new Sprite(this.textures.reverseArrow);
+      sp.anchor.set(0.5);
+      sp.visible = false;
+      this.reverseLayer.addChild(sp);
+      this.reversePool.push(sp);
+    }
+    const rev = this.reversePool[idx];
+    rev.texture = this.textures.reverseArrow;
+    rev.position.set(x, y);
+    rev.rotation = rot;
+    rev.width = rev.height = size;
+    rev.alpha = alpha;
+    rev.visible = true;
+  }
+
   setOptions(partial: Partial<StdRenderOptions>): void {
     Object.assign(this.opts, partial);
+    if (partial.coverUrl !== undefined) void this.backdrop.setCoverUrl(partial.coverUrl);
     if (partial.skin) {
       this.textures.destroy();
       this.textures = createSkinTexturePack(partial.skin);
+      this.backdrop.setAccent(partial.skin.colors.accent);
+      for (let i = 0; i < this.reversePool.length; i++) this.reversePool[i].texture = this.textures.reverseArrow;
     }
-    if (partial.reduceMotion !== undefined) this.particles.setReduceMotion(partial.reduceMotion);
+    if (partial.reduceMotion !== undefined) {
+      this.particles.setReduceMotion(partial.reduceMotion);
+      this.backdrop.setReduceMotion(partial.reduceMotion);
+    }
     this.resize(this.width, this.height);
   }
 
   resize(width: number, height: number): void {
     this.width = Math.max(320, width);
     this.height = Math.max(320, height);
-    this.pfScale = Math.min((this.width * 0.86) / 512, (this.height * 0.78) / 384);
-    this.pfX = (this.width - 512 * this.pfScale) / 2;
-    this.pfY = (this.height - 384 * this.pfScale) / 2;
+    this.pfScale = Math.min((this.width * 0.8) / 512, (this.height * 0.68) / 384);
+    const pfW = 512 * this.pfScale;
+    const pfH = 384 * this.pfScale;
+    this.pfX = Math.round((this.width - pfW) / 2);
+    this.pfY = Math.round((this.height - pfH) / 2) - 16;
     this.playfield.position.set(this.pfX, this.pfY);
     this.playfield.scale.set(this.pfScale);
 
-    this.frameGfx.clear();
-    this.frameGfx.roundRect(-8, -8, 528, 400, 12).fill({ color: 0x06080d, alpha: 0.78 }).stroke({ width: 1.5, color: 0xffffff, alpha: 0.12 });
-    this.judgeText.position.set(this.width / 2, this.pfY + 384 * this.pfScale + 24);
-    this.errorBar.setWidth(Math.min(320, this.width * 0.42));
-    this.errorBar.container.position.set(this.width / 2, this.height - 26);
+    this.backdrop.resize(this.width, this.height, this.opts.skin.colors.stageBg, this.opts.bgDim);
+    this.backdrop.setPlayfieldRect(
+      this.pfX - 12 * this.pfScale,
+      this.pfY - 12 * this.pfScale,
+      pfW + 24 * this.pfScale,
+      pfH + 24 * this.pfScale,
+      24,
+      24,
+    );
+    drawStdPlayfieldFrame(this.frameGfx);
+
+    const pfBottom = this.pfY + pfH + 12 * this.pfScale;
+    const errorY = Math.min(this.height - 32, Math.max(pfBottom + 66, this.height - 42));
+    this.hud.layout(Math.round(this.width / 2), Math.round(pfBottom + 18));
+    this.errorBar.setWidth(Math.min(340, Math.max(220, this.width * 0.36)));
+    this.errorBar.container.position.set(Math.round(this.width / 2), Math.round(errorY));
   }
 
   update(frame: StdRenderFrame): void {
@@ -163,71 +165,57 @@ export class StdRenderer {
     const fadeIn = Math.min(400, preempt * 0.6);
     const radius = csToRadius(this.opts.cs);
     const palette = this.opts.skin.colors.comboPalette;
+    const borderCol = hexToNumber(this.opts.skin.colors.sliderBorder, KAIROS_INK);
+    const trackCol = hexToNumber(this.opts.skin.colors.sliderTrack, 0x06080d);
+    const approachCol = hexToNumber(this.opts.skin.colors.approachRing, KAIROS_CYAN);
+    const pulse = this.opts.reduceMotion ? 0 : clamp(frame.bassEnergy ?? 0, 0, 1);
 
-    this.followGfx.clear();
+    this.backdrop.syncTexture(this.textures.stageBackdrop);
+    this.backdrop.update(pulse, now, frame.dtSeconds);
+
     this.sliderGfx.clear();
     this.spinnerGfx.clear();
-    this.spinnerText.visible = false;
-    for (const c of this.circlePool) c.root.visible = false;
+    this.hud.hideSpinner();
+    for (let i = 0; i < this.circlePool.length; i++) this.circlePool[i].root.visible = false;
+    for (let i = 0; i < this.reversePool.length; i++) this.reversePool[i].visible = false;
 
-    const visible: StdObject[] = [];
-    for (const obj of frame.objects) {
+    const visible = this.visibleScratch;
+    visible.length = 0;
+    for (let i = 0; i < frame.objects.length; i++) {
+      const obj = frame.objects[i];
       if (frame.completedIds?.has(obj.id)) continue;
       const endMs = obj.kind === 'circle' ? obj.timeMs + 160 : obj.endTimeMs + 180;
       if (now >= obj.timeMs - preempt && now <= endMs) visible.push(obj);
     }
 
-    // Follow points between consecutive objects
-    for (let i = 0; i < visible.length - 1; i++) {
-      const a = visible[i];
-      const b = visible[i + 1];
-      if (b.newCombo || a.kind === 'spinner' || b.kind === 'spinner') continue;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < radius * 2.2) continue;
-      const alpha = clamp((now - (a.timeMs - preempt * 0.8)) / 240, 0, 0.35);
-      for (let step = 32; step < dist - 28; step += 28) {
-        const t = step / dist;
-        this.followGfx.circle(a.x + dx * t, a.y + dy * t, 2.2).fill({ color: 0xffffff, alpha });
-      }
-    }
+    drawStdFollowPoints(this.followGfx, visible, now, preempt, radius);
 
     let cIdx = 0;
+    let rIdx = 0;
+    const beatScale = this.opts.reduceMotion ? 1 : 0.94 + Math.sin(now * 0.014) * 0.08;
     for (let i = visible.length - 1; i >= 0; i--) {
       const obj = visible[i];
       const alpha = clamp((now - (obj.timeMs - preempt)) / fadeIn, 0, 1);
-      const col = hexToNumber(palette[obj.comboIndex % palette.length] ?? '#38BDF8');
+      const col = hexToNumber(palette[obj.comboIndex % palette.length] ?? '#38BDF8', KAIROS_CYAN);
 
       if (obj.kind === 'spinner') {
-        const prog = clamp(frame.spinnerProgress ?? 0, 0, 1);
-        this.spinnerGfx.circle(256, 192, 130).stroke({ width: 6, color: 0x334155, alpha: 0.7 });
-        this.spinnerGfx.circle(256, 192, 130 * (1 - prog * 0.45)).stroke({ width: 5, color: col, alpha: 0.9 });
-        this.spinnerGfx.arc(256, 192, 140, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog).stroke({ width: 6, color: 0x38bdf8, alpha: 0.95 });
-        this.spinnerText.visible = true;
-        this.spinnerText.position.set(256, 192);
-        this.spinnerText.text = `${Math.round(frame.spinnerRpm ?? 0)} RPM`;
+        const rpm = frame.spinnerRpm ?? 0;
+        if (!this.opts.reduceMotion) this.spinnerAngle += ((rpm / 60) * Math.PI * 2 + 0.65) * frame.dtSeconds;
+        drawStdSpinnerDisc(this.spinnerGfx, frame.spinnerProgress ?? 0, rpm, col, this.spinnerAngle);
+        this.hud.showSpinner(rpm);
         continue;
       }
 
       if (obj.kind === 'slider' && obj.sampledPath.length > 1) {
-        const drawPath = (w: number, color: number, a: number) => {
-          this.sliderGfx.moveTo(obj.sampledPath[0].x, obj.sampledPath[0].y);
-          for (let p = 1; p < obj.sampledPath.length; p++) this.sliderGfx.lineTo(obj.sampledPath[p].x, obj.sampledPath[p].y);
-          this.sliderGfx.stroke({ width: w, color, alpha: a, cap: 'round', join: 'round' });
-        };
-        drawPath(radius * 2.02, hexToNumber(this.opts.skin.colors.sliderBorder), alpha * 0.9);
-        drawPath(radius * 1.72, hexToNumber(this.opts.skin.colors.sliderTrack), alpha * 0.88);
-        drawPath(radius * 1.5, col, alpha * 0.24);
-
-        if (now >= obj.timeMs && now <= obj.endTimeMs) {
-          const span = Math.max(1, obj.endTimeMs - obj.timeMs);
-          const raw = ((now - obj.timeMs) / span) * obj.slides;
-          const slideIdx = Math.floor(raw);
-          const frac = slideIdx % 2 === 0 ? raw - slideIdx : 1 - (raw - slideIdx);
-          const ball = sampleSliderAt(obj, frac);
-          this.sliderGfx.circle(ball.x, ball.y, radius * 1.48).stroke({ width: 3, color: 0xffffff, alpha: 0.85 });
-          this.sliderGfx.circle(ball.x, ball.y, radius * 0.78).fill({ color: col, alpha: 0.95 }).stroke({ width: 3, color: 0xffffff, alpha: 0.95 });
+        drawStdSliderBody(this.sliderGfx, obj, radius, borderCol, trackCol, col, alpha, now, this.vecScratch);
+        if (obj.slides > 1) {
+          const p = obj.sampledPath;
+          const tail = p[p.length - 1];
+          const prev = p[p.length - 2];
+          this.placeReverseArrow(rIdx++, tail.x, tail.y, Math.atan2(prev.y - tail.y, prev.x - tail.x), radius * 1.12 * beatScale, alpha);
+          if (obj.slides > 2 && now >= obj.timeMs) {
+            this.placeReverseArrow(rIdx++, p[0].x, p[0].y, Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x), radius * 1.12 * beatScale, alpha);
+          }
         }
       }
 
@@ -241,37 +229,27 @@ export class StdRenderer {
       c.overlay.texture = this.textures.customHitCircle ?? this.textures.hitCircleOverlay;
       c.overlay.width = c.overlay.height = radius * 2;
       c.num.text = String(obj.comboNumber);
-      c.num.style.fontSize = Math.round(radius * 0.95);
+      c.num.style.fontSize = Math.round(radius * 0.98);
       const tLeft = clamp((obj.timeMs - now) / preempt, 0, 1);
       c.approach.visible = now <= obj.timeMs;
-      c.approach.tint = hexToNumber(this.opts.skin.colors.approachRing);
-      c.approach.width = c.approach.height = radius * (2 + tLeft * 2.5);
+      c.approach.tint = approachCol;
+      c.approach.alpha = alpha * 0.92;
+      c.approach.width = c.approach.height = radius * (2 + tLeft * 2.4);
     }
 
-    // Silky cursor + tapered trail
-    this.trail.push({ x: clamp(frame.cursor.x, -40, 552), y: clamp(frame.cursor.y, -40, 424) });
-    if (this.trail.length > (this.opts.reduceMotion ? 1 : 14)) this.trail.shift();
-    this.trailGfx.clear();
-    const trailColor = hexToNumber(this.opts.skin.colors.cursorTrail);
-    for (let i = 1; i < this.trail.length; i++) {
-      const f = i / this.trail.length;
-      this.trailGfx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y).lineTo(this.trail[i].x, this.trail[i].y);
-      this.trailGfx.stroke({ width: 10 * f, color: trailColor, alpha: f * 0.48, cap: 'round' });
-    }
+    const maxTrail = this.opts.reduceMotion ? 1 : TRAIL_CAP;
+    this.trailHead = (this.trailHead + 1) % TRAIL_CAP;
+    this.trailX[this.trailHead] = clamp(frame.cursor.x, -40, 552);
+    this.trailY[this.trailHead] = clamp(frame.cursor.y, -40, 424);
+    this.trailCount = Math.min(maxTrail, this.trailCount + 1);
+    drawStdCursorTrail(this.trailGfx, this.trailX, this.trailY, this.trailHead, this.trailCount, TRAIL_CAP, hexToNumber(this.opts.skin.colors.cursorTrail, KAIROS_CYAN));
+
     this.cursorSprite.texture = this.textures.customCursor ?? this.textures.cursor;
     this.cursorSprite.position.set(frame.cursor.x, frame.cursor.y);
     this.cursorSprite.width = this.cursorSprite.height = 38;
 
-    if (frame.snapshot.lastJudgment && frame.snapshot.lastJudgmentTimeMs !== this.lastJudgeStamp) {
-      this.lastJudgeStamp = frame.snapshot.lastJudgmentTimeMs;
-      this.judgeTimer = 0.38;
-      this.judgeText.text = JUDGMENT_LABELS[frame.snapshot.lastJudgment];
-      this.judgeText.style.fill = JUDGMENT_COLORS[frame.snapshot.lastJudgment];
-      this.particles.spawnBurst(frame.cursor.x, frame.cursor.y, JUDGMENT_COLORS[frame.snapshot.lastJudgment], 8, 0.7);
-    }
-    this.judgeTimer = Math.max(0, this.judgeTimer - frame.dtSeconds);
-    this.judgeText.visible = this.judgeTimer > 0;
-    this.judgeText.alpha = clamp(this.judgeTimer / 0.2, 0, 1);
+    const judgeColor = this.hud.update(frame.snapshot, frame.dtSeconds);
+    if (judgeColor !== null) this.particles.spawnBurst(frame.cursor.x, frame.cursor.y, judgeColor, 8, 0.72);
 
     this.errorBar.update(frame.snapshot.recentErrors, now, frame.snapshot.meanErrorMs);
     this.particles.update(frame.dtSeconds);
@@ -282,8 +260,10 @@ export class StdRenderer {
   }
 
   destroy(): void {
+    this.backdrop.destroy();
     this.particles.destroy();
     this.errorBar.destroy();
+    this.hud.destroy();
     this.textures.destroy();
     this.root.destroy({ children: true });
   }

@@ -1,0 +1,226 @@
+/* Kairos-grade buttons, stamps, keycaps, badges, and sharp inputs */
+
+/* Inverted solid-white sharp button / stamp */
+.k-plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 5px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  color: #000000;
+  font-family: var(--font-wide);
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  transition: background-color 110ms var(--ease-snap), color 110ms var(--ease-snap), opacity 110ms var(--ease-snap);
+}
+
+button.k-plate:hover:not(:disabled),
+a.k-plate:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+
+.k-plate--sm {
+  min-height: 20px;
+  padding: 3px 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+}
+
+/* Sharp 1px hairline button that snaps to inverted white on hover */
+.k-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: #000000;
+  color: var(--ink);
+  font-family: var(--font-wide);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-stretch: 106%;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-decoration: none;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 110ms var(--ease-snap), color 110ms var(--ease-snap), border-color 110ms var(--ease-snap);
+}
+
+.k-btn:hover:not(:disabled),
+.k-btn[aria-pressed='true'],
+.k-btn[aria-selected='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
+}
+
+.k-btn--ghost {
+  background: transparent;
+  border-color: var(--hair);
+  color: var(--soft);
+}
+
+.k-btn--ghost:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
+}
+
+.k-btn--ember {
+  border-color: var(--call);
+  color: var(--call);
+}
+
+.k-btn--ember:hover:not(:disabled),
+.k-btn--ember[aria-pressed='true'] {
+  background: var(--call);
+  border-color: var(--call);
+  color: #000000;
+}
+
+.k-btn--danger {
+  border-color: var(--down);
+  color: var(--down);
+}
+
+.k-btn--danger:hover:not(:disabled) {
+  background: var(--down);
+  border-color: var(--down);
+  color: #000000;
+}
+
+.k-btn--sm {
+  min-height: 24px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+/* Sharp monochrome keyboard keycap */
+.k-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--rule);
+  border-bottom: 2px solid var(--rule-strong);
+  border-radius: 0;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+.k-keycap--inv {
+  border-color: rgba(0, 0, 0, 0.48);
+  border-bottom-color: #000000;
+  background: rgba(0, 0, 0, 0.1);
+  color: #000000;
+}
+
+/* Tiny sharp flat status tag (zero pill rounding) */
+.k-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 1px solid var(--hair);
+  border-radius: 0;
+  background: #050608;
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.k-badge--ember { border-color: var(--call); color: var(--call); }
+.k-badge--up { border-color: var(--up); color: var(--up); }
+.k-badge--down { border-color: var(--down); color: var(--down); }
+.k-badge--cyan { border-color: var(--cyan); color: var(--cyan); }
+.k-badge--ink { border-color: var(--ink); background: var(--ink); color: #000000; }
+
+/* Crisp micro status indicator square (radius <= 1px) */
+.k-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--dim);
+}
+
+.k-dot--ember { background: var(--call); }
+.k-dot--up { background: var(--up); }
+.k-dot--cyan { background: var(--cyan); }
+.k-dot--down { background: var(--down); }
+.k-dot--ink { background: var(--ink); }
+
+/* Sharp drafting form inputs */
+.k-input,
+.k-select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: #050608;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition: border-color 110ms var(--ease-snap), background-color 110ms var(--ease-snap);
+}
+
+.k-select { border: 1px solid var(--rule); }
+.k-input:focus, .k-select:focus { border-color: var(--ink); background: #0b0c0e; }
+
+.k-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.k-range::-webkit-slider-runnable-track { height: 2px; background: var(--rule); }
+.k-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 16px;
+  margin-top: -7px;
+  border-radius: 0;
+  border: 1px solid #000000;
+  background: var(--ink);
+}
+.k-range::-moz-range-track { height: 2px; background: var(--rule); border: 0; }
+.k-range::-moz-range-thumb {
+  width: 8px;
+  height: 16px;
+  border-radius: 0;
+  border: 1px solid #000000;
+  background: var(--ink);
+}

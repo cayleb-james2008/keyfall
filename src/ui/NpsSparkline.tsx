@@ -14,9 +14,9 @@ export function NpsSparkline({ bins, peakNps }: NpsSparklineProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
-    const width = canvas.clientWidth || 320;
-    const height = canvas.clientHeight || 54;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const width = canvas.clientWidth || 290;
+    const height = canvas.clientHeight || 36;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -24,65 +24,74 @@ export function NpsSparkline({ bins, peakNps }: NpsSparklineProps) {
 
     const data = bins.length > 0 ? bins : new Array<number>(40).fill(0);
     const maxVal = Math.max(peakNps, ...data, 1);
+    const padTop = 5;
+    const padBot = 4;
+    const usableH = Math.max(4, height - padTop - padBot);
 
-    // Subtle baseline grid
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    // Subtle oscilloscope midline + quartile ticks
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
     ctx.beginPath();
-    ctx.moveTo(0, height - 1);
-    ctx.lineTo(width, height - 1);
-    ctx.moveTo(0, height * 0.5);
-    ctx.lineTo(width, height * 0.5);
+    ctx.moveTo(0, Math.round(height * 0.5) + 0.5);
+    ctx.lineTo(width, Math.round(height * 0.5) + 0.5);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     const stepX = width / Math.max(1, data.length - 1);
-    const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
-    grad.addColorStop(1, 'rgba(56, 189, 248, 0.03)');
 
+    // Quiet monochrome fill under contour
     ctx.beginPath();
     ctx.moveTo(0, height);
-    data.forEach((v, i) => {
+    for (let i = 0; i < data.length; i++) {
       const x = i * stepX;
-      const y = height - 4 - (v / maxVal) * (height - 10);
+      const y = height - padBot - (data[i] / maxVal) * usableH;
       ctx.lineTo(x, y);
-    });
+    }
     ctx.lineTo(width, height);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = 'rgba(244, 244, 242, 0.08)';
     ctx.fill();
 
+    // Crisp hairline density trace
     ctx.beginPath();
-    data.forEach((v, i) => {
+    for (let i = 0; i < data.length; i++) {
       const x = i * stepX;
-      const y = height - 4 - (v / maxVal) * (height - 10);
+      const y = height - padBot - (data[i] / maxVal) * usableH;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.75;
+    }
+    ctx.strokeStyle = '#f4f4f2';
+    ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    // Highlight peak bar dot
+    // Ember peak marker + vertical drop hairline
     let peakIdx = 0;
-    data.forEach((v, i) => {
-      if (v > data[peakIdx]) peakIdx = i;
-    });
-    const px = peakIdx * stepX;
-    const py = height - 4 - (data[peakIdx] / maxVal) * (height - 10);
-    ctx.beginPath();
-    ctx.arc(px, py, 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#f59e0b';
-    ctx.fill();
+    for (let i = 1; i < data.length; i++) {
+      if (data[i] > data[peakIdx]) peakIdx = i;
+    }
+    if (data[peakIdx] > 0) {
+      const px = Math.round(peakIdx * stepX) + 0.5;
+      const py = height - padBot - (data[peakIdx] / maxVal) * usableH;
+      ctx.strokeStyle = 'rgba(255, 106, 43, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px, height);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff6a2b';
+      ctx.fillRect(px - 2, py - 2, 4, 4);
+    }
   }, [bins, peakNps]);
 
   return (
     <div className="sparkline-box">
       <div className="sparkline-header">
-        <span>Density Timeline (NPS)</span>
-        <span className="tabular">Peak {peakNps.toFixed(1)} nps</span>
+        <span>Density Trace</span>
+        <span className="sparkline-peak tabular">Peak {peakNps.toFixed(1)} nps</span>
       </div>
-      <canvas ref={canvasRef} className="sparkline-canvas" aria-label="Note density sparkline" />
+      <canvas ref={canvasRef} className="sparkline-canvas" aria-label="Note density trace" />
     </div>
   );
 }

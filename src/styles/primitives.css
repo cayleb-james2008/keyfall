@@ -1,0 +1,199 @@
+@import './controls.css';
+
+/* Kairos-grade structural instrumentation primitives */
+
+/* Sharp 1px bordered plate with bright 2px white L-shaped corner brackets */
+.k-frame {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  --k-c: linear-gradient(var(--ink) 0 0);
+  --k-arm: 12px;
+  --k-t: 2px;
+  background-color: var(--bg-surface);
+  background-image:
+    var(--k-c), var(--k-c),
+    var(--k-c), var(--k-c),
+    var(--k-c), var(--k-c),
+    var(--k-c), var(--k-c);
+  background-position:
+    0 0, 0 0,
+    100% 0, 100% 0,
+    0 100%, 0 100%,
+    100% 100%, 100% 100%;
+  background-size:
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm),
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm),
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm),
+    var(--k-arm) var(--k-t), var(--k-t) var(--k-arm);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box;
+}
+
+.k-frame--solid {
+  background-color: #050608;
+}
+
+.k-frame--flush {
+  padding: 0;
+}
+
+/* Double hairline heading with thick 14px x 3px white end-caps */
+.k-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 9px;
+  font-family: var(--font-wide);
+  font-size: 14px;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ink);
+  --k-cap: linear-gradient(var(--ink) 0 0);
+  --k-rule: linear-gradient(var(--rule) 0 0);
+  background:
+    var(--k-cap) 8px 0 / 14px 3px no-repeat,
+    var(--k-cap) calc(100% - 8px) 0 / 14px 3px no-repeat,
+    var(--k-cap) 8px 100% / 14px 3px no-repeat,
+    var(--k-cap) calc(100% - 8px) 100% / 14px 3px no-repeat,
+    var(--k-rule) 0 1px / 100% 1px no-repeat,
+    var(--k-rule) 0 calc(100% - 1px) / 100% 1px no-repeat;
+}
+
+.k-head small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  font-stretch: 100%;
+  letter-spacing: 0.04em;
+  color: var(--soft);
+  text-transform: none;
+}
+
+/* Ticked horizontal drafting ruler */
+.k-ruler {
+  height: 12px;
+  width: 100%;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 10%) 0 0 / calc(100% + 1px) 5px no-repeat,
+    repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 2.5%) 0 0 / calc(100% + 1px) 3px no-repeat,
+    linear-gradient(var(--rule) 0 0) 0 7px / 100% 1px no-repeat;
+}
+
+/* Interactive or progress ticked gauge bar */
+.k-ruler-bar {
+  position: relative;
+  height: 20px;
+  width: 100%;
+  background:
+    repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 2.5%) 0 0 / calc(100% + 1px) 4px no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 25%) 0 0 / calc(100% + 1px) 7px no-repeat,
+    linear-gradient(var(--hair) 0 0) 0 11px / 100% 5px no-repeat;
+}
+
+.k-ruler-fill {
+  position: absolute;
+  left: 0;
+  top: 11px;
+  height: 5px;
+  background: var(--ink);
+  transition: width 100ms var(--ease-snap);
+}
+
+.k-ruler-fill--cyan { background: var(--cyan); }
+.k-ruler-fill--ember { background: var(--call); }
+.k-ruler-fill--up { background: var(--up); }
+
+.k-ruler-needle {
+  position: absolute;
+  top: 8px;
+  width: 2px;
+  height: 11px;
+  margin-left: -1px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+/* Dotted leader line: label ....... value */
+.k-leader {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.k-leader-label {
+  flex: none;
+  font-family: var(--font-figure);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.k-leader-dots {
+  flex: 1 1 12px;
+  min-width: 12px;
+  height: 4px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.34) 0.7px, transparent 1px) 0 100% / 5px 2px repeat-x;
+}
+
+.k-leader-val {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: right;
+}
+
+/* Crossed-diagonal empty / waiting / dropzone box */
+.k-void {
+  display: grid;
+  place-content: center;
+  min-height: 88px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  text-align: center;
+  background-color: #050608;
+  background-image:
+    linear-gradient(to top right, transparent calc(50% - 0.5px), var(--hair) 0 calc(50% + 0.5px), transparent 0),
+    linear-gradient(to bottom right, transparent calc(50% - 0.5px), var(--hair) 0 calc(50% + 0.5px), transparent 0);
+  transition: border-color 120ms var(--ease-snap), background-color 120ms var(--ease-snap);
+}
+
+.k-void[data-active='true'] {
+  border-color: var(--ink);
+  background-color: #0c0d10;
+}
+
+.k-void > span,
+.k-void-inner {
+  background: #050608;
+  padding: 8px 14px;
+  border: 1px solid var(--hair);
+  color: var(--soft);
+  font-size: 12px;
+}
+
+.k-tail {
+  height: 1px;
+  width: 100%;
+  border: 0;
+  margin: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.65), transparent);
+}

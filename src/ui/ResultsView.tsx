@@ -1,4 +1,3 @@
-import { RotateCcw, ArrowLeft, Play } from 'lucide-react';
 import type { GameResult, JudgmentType } from '../types/replay';
 import { formatAccuracy, formatScore, gradeColor, judgmentColor } from './format';
 import { HitErrorScatter } from './HitErrorScatter';
@@ -25,129 +24,126 @@ export function ResultsView({ result, onRetry, onWatchReplay, onBack }: ResultsV
     1,
     JUDGMENT_ORDER.reduce((sum, k) => sum + (result.judgments[k] ?? 0), 0)
   );
-  const lengthMs = Math.max(
-    1000,
-    ...result.hitEvents.map((e) => e.targetTimeMs)
-  );
+  const lengthMs = Math.max(1000, ...result.hitEvents.map((e) => e.targetTimeMs));
+  const meanLabel =
+    result.meanErrorMs >= 0
+      ? `+${result.meanErrorMs.toFixed(1)} ms`
+      : `${result.meanErrorMs.toFixed(1)} ms`;
 
   return (
-    <main className="results-shell">
+    <main className="results-shell" aria-label="Run telemetry debrief">
       <div className="results-container">
-        <header className="results-header">
-          <div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-              <span className="pill pill-cyan">
-                {result.mode === 'mania' ? '4K Mania' : 'osu! Standard'}
+        <header className="k-head">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <span className="k-plate k-plate--sm">{result.mode === 'mania' ? '4K MANIA' : 'STANDARD'}</span>
+              <span className="k-badge">{result.difficultyName}</span>
+              <span className={result.passed ? 'k-badge k-badge--up' : 'k-badge k-badge--down'}>
+                {result.passed ? 'CLEARED' : 'FAILED'}
               </span>
-              <span className="pill">{result.difficultyName}</span>
-              {result.failed && <span className="pill" style={{ color: '#fb7185' }}>Failed</span>}
+              {result.mods.auto && <span className="k-badge k-badge--ember">AUTO</span>}
             </div>
-            <h1 className="results-title">{result.songTitle}</h1>
+            <h1 className="results-title" style={{ margin: 0, textTransform: 'none', letterSpacing: '-0.02em' }}>
+              {result.songTitle}
+            </h1>
           </div>
-
-          <div className="results-actions">
-            <button type="button" onClick={onWatchReplay}>
-              <Play size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-              Watch Replay
-            </button>
-            <button type="button" onClick={onRetry}>
-              <RotateCcw size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-              Retry
-            </button>
-            <button type="button" className="btn-primary" onClick={onBack}>
-              <ArrowLeft size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-              Back to Songs
-            </button>
-          </div>
+          <small className="tabular">DEBRIEF // TELEMETRY</small>
         </header>
 
-        <section className="results-hero-grid" aria-label="Score summary">
-          <div className="grade-card">
-            <div
-              className="grade-emblem"
-              style={{ color: gradeColor(result.grade) }}
-              aria-label={`Grade ${result.grade}`}
-            >
-              {result.grade}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
-              {result.passed ? 'CLEARED' : 'TRY AGAIN'}
-            </div>
-          </div>
-
-          <div className="results-stats-grid">
-            <div className="stat-tile">
-              <div className="stat-tile-label">Final Score</div>
-              <div className="stat-tile-value tabular">{formatScore(result.score)}</div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">Accuracy</div>
-              <div className="stat-tile-value tabular">{formatAccuracy(result.accuracy)}</div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">Max Combo</div>
-              <div className="stat-tile-value tabular">{result.maxCombo}x</div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">Unstable Rate</div>
-              <div className="stat-tile-value tabular">{result.unstableRate.toFixed(1)} UR</div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">Early / Late Mean</div>
-              <div className="stat-tile-value tabular">
-                {result.meanErrorMs >= 0 ? `+${result.meanErrorMs.toFixed(1)}` : result.meanErrorMs.toFixed(1)} ms
+        <div className="results-main-grid">
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }} aria-label="Score summary">
+            <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: 20, alignItems: 'center', paddingBottom: 16, borderBottom: '1px solid var(--hair)' }}>
+              <div
+                className="grade-emblem"
+                style={{ color: gradeColor(result.grade), fontSize: 104 }}
+                aria-label={`Grade ${result.grade}`}
+              >
+                {result.grade}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                <span className="field-label">Accuracy</span>
+                <div className="results-big-readout tabular">{formatAccuracy(result.accuracy)}</div>
+                <span className="field-label" style={{ marginTop: 4 }}>Score</span>
+                <div className="tabular" style={{ fontFamily: 'var(--font-figure)', fontSize: 28, fontWeight: 700, lineHeight: 1, color: 'var(--soft)' }}>
+                  {formatScore(result.score)}
+                </div>
               </div>
             </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">Hit Objects</div>
-              <div className="stat-tile-value tabular">{result.hitEvents.length}</div>
-            </div>
-          </div>
-        </section>
 
-        <section className="results-panels" aria-label="Timing analysis">
-          <div className="results-card">
-            <h2 style={{ margin: '0 0 14px', fontSize: 15, fontFamily: 'var(--font-display)' }}>
-              Judgment Breakdown
-            </h2>
-            {JUDGMENT_ORDER.map((key) => {
-              const count = result.judgments[key] ?? 0;
-              const pct = (count / totalJudgments) * 100;
-              return (
-                <div key={key} className="judgment-row">
-                  <span style={{ color: judgmentColor(key), fontWeight: 600 }}>
-                    {JUDGMENT_LABEL[key]}
-                  </span>
-                  <div className="judgment-bar-track">
-                    <div
-                      className="judgment-bar-fill"
-                      style={{ width: `${pct}%`, background: judgmentColor(key) }}
-                    />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }} aria-label="Judgment breakdown">
+              <span className="field-label" style={{ marginBottom: 2 }}>Judgment Ledger</span>
+              {JUDGMENT_ORDER.map((key) => {
+                const count = result.judgments[key] ?? 0;
+                const pct = (count / totalJudgments) * 100;
+                return (
+                  <div key={key} className="k-leader">
+                    <span className="k-leader-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <span className="k-dot" style={{ background: judgmentColor(key) }} aria-hidden="true" />
+                      <span>{JUDGMENT_LABEL[key]}</span>
+                    </span>
+                    <span className="k-leader-dots" aria-hidden="true" />
+                    <span className="k-leader-val">
+                      {count} <span style={{ color: 'var(--dim)', fontSize: 11 }}>({pct.toFixed(1)}%)</span>
+                    </span>
                   </div>
-                  <span className="tabular" style={{ textAlign: 'right' }}>
-                    {count}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
 
-          <div className="results-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-              <h2 style={{ margin: 0, fontSize: 15, fontFamily: 'var(--font-display)' }}>
-                Hit-Error Scatter Plot
-              </h2>
-              <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                ±150 ms window · dashed = mean
-              </span>
+              <hr className="k-tail" style={{ margin: '8px 0' }} />
+
+              <div className="k-leader">
+                <span className="k-leader-label">MAX COMBO</span>
+                <span className="k-leader-dots" aria-hidden="true" />
+                <span className="k-leader-val">{result.maxCombo}x</span>
+              </div>
+              <div className="k-leader">
+                <span className="k-leader-label">UNSTABLE RATE</span>
+                <span className="k-leader-dots" aria-hidden="true" />
+                <span className="k-leader-val">{result.unstableRate.toFixed(1)} UR</span>
+              </div>
+              <div className="k-leader">
+                <span className="k-leader-label">MEAN OFFSET</span>
+                <span className="k-leader-dots" aria-hidden="true" />
+                <span className="k-leader-val">{meanLabel}</span>
+              </div>
+              <div className="k-leader">
+                <span className="k-leader-label">HIT OBJECTS</span>
+                <span className="k-leader-dots" aria-hidden="true" />
+                <span className="k-leader-val">{result.hitEvents.length}</span>
+              </div>
             </div>
-            <HitErrorScatter
-              hitEvents={result.hitEvents}
-              lengthMs={lengthMs}
-              meanErrorMs={result.meanErrorMs}
-            />
-          </div>
-        </section>
+          </section>
+
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }} aria-label="Timing scatter oscilloscope">
+            <div className="k-frame k-frame--solid">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-wide)', fontSize: 13.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--ink)' }}>
+                  Hit-Error Scatter Oscilloscope
+                </h2>
+                <span className="tabular" style={{ fontSize: 11, color: 'var(--dim)' }}>
+                  ±150 MS · {result.hitEvents.length} EVENTS
+                </span>
+              </div>
+              <HitErrorScatter
+                hitEvents={result.hitEvents}
+                lengthMs={lengthMs}
+                meanErrorMs={result.meanErrorMs}
+              />
+            </div>
+
+            <div className="results-actions">
+              <button type="button" className="k-plate" style={{ height: 38, padding: '0 20px' }} onClick={onWatchReplay}>
+                WATCH REPLAY
+              </button>
+              <button type="button" className="k-btn" style={{ height: 38, padding: '0 18px' }} onClick={onRetry}>
+                RETRY
+              </button>
+              <button type="button" className="k-btn" style={{ height: 38, padding: '0 18px' }} onClick={onBack}>
+                SONG SELECT
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
     </main>
   );

@@ -36,9 +36,9 @@ export class ParticleSystem {
         y: 0,
         vx: 0,
         vy: 0,
-        size: 4,
+        size: 3,
         life: 0,
-        maxLife: 0.3,
+        maxLife: 0.28,
         color: 0xffffff,
         g,
       });
@@ -68,25 +68,35 @@ export class ParticleSystem {
     const n = Math.min(count, 16);
     for (let i = 0; i < n; i++) {
       const s = this.acquire();
-      const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.45;
-      const speed = (90 + Math.random() * 190) * power;
+      const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.35;
+      const speed = (100 + Math.random() * 195) * power;
       s.active = true;
       s.kind = 'spark';
       s.x = x;
       s.y = y;
       s.vx = Math.cos(angle) * speed;
-      s.vy = Math.sin(angle) * speed - 40;
-      s.size = 2.5 + Math.random() * 3;
+      s.vy = Math.sin(angle) * speed - 30;
+      s.size = 2 + Math.random() * 2.5;
       s.life = 0;
-      s.maxLife = 0.24 + Math.random() * 0.16;
+      s.maxLife = 0.2 + Math.random() * 0.14;
       s.color = color;
+      // Sharp rotated precision diamond/square micro-spark (Kairos geometry).
       s.g.clear();
-      s.g.circle(0, 0, s.size).fill({ color });
+      s.g
+        .moveTo(0, -s.size)
+        .lineTo(s.size, 0)
+        .lineTo(0, s.size)
+        .lineTo(-s.size, 0)
+        .closePath()
+        .fill({ color });
+      s.g.position.set(x, y);
+      s.g.scale.set(1);
+      s.g.alpha = 0.95;
       s.g.visible = true;
     }
   }
 
-  spawnRing(x: number, y: number, color: number, baseSize = 26): void {
+  spawnRing(x: number, y: number, color: number, baseSize = 24): void {
     if (this.reduceMotion) return;
     const s = this.acquire();
     s.active = true;
@@ -97,10 +107,17 @@ export class ParticleSystem {
     s.vy = 0;
     s.size = baseSize;
     s.life = 0;
-    s.maxLife = 0.28;
+    s.maxLife = 0.22;
     s.color = color;
+    // Crisp horizontal strike flash + precision reticle brackets.
+    const hw = baseSize * 1.35;
+    const hh = Math.max(8, baseSize * 0.42);
     s.g.clear();
-    s.g.circle(0, 0, baseSize).stroke({ width: 3.5, color });
+    s.g.rect(-hw, -hh, hw * 2, hh * 2).stroke({ width: 1.8, color, alpha: 0.92 });
+    s.g.moveTo(-hw - 6, 0).lineTo(hw + 6, 0).stroke({ width: 1.5, color: 0xffffff, alpha: 0.78 });
+    s.g.position.set(x, y);
+    s.g.scale.set(0.82);
+    s.g.alpha = 0.9;
     s.g.visible = true;
   }
 
@@ -109,16 +126,20 @@ export class ParticleSystem {
     const s = this.acquire();
     s.active = true;
     s.kind = 'flame';
-    s.x = x + (Math.random() - 0.5) * 28;
+    s.x = x + (Math.random() - 0.5) * 32;
     s.y = y;
-    s.vx = (Math.random() - 0.5) * 28;
-    s.vy = -85 - Math.random() * 90;
-    s.size = 3 + Math.random() * 4;
+    s.vx = (Math.random() - 0.5) * 18;
+    s.vy = -110 - Math.random() * 110;
+    s.size = 2 + Math.random() * 3;
     s.life = 0;
-    s.maxLife = 0.22 + Math.random() * 0.12;
+    s.maxLife = 0.18 + Math.random() * 0.1;
     s.color = color;
+    // Sharp vertical hairline spark rising off held LN strike line.
     s.g.clear();
-    s.g.roundRect(-s.size * 0.6, -s.size, s.size * 1.2, s.size * 2.1, s.size * 0.5).fill({ color });
+    s.g.rect(-1, -s.size * 2.4, 2, s.size * 4.8).fill({ color });
+    s.g.position.set(s.x, s.y);
+    s.g.scale.set(1);
+    s.g.alpha = 0.85;
     s.g.visible = true;
   }
 
@@ -134,18 +155,18 @@ export class ParticleSystem {
         continue;
       }
       if (s.kind === 'ring') {
-        const sc = 0.75 + easeOutCubic(t) * 1.55;
+        const sc = 0.82 + easeOutCubic(t) * 0.52;
         s.g.position.set(s.x, s.y);
         s.g.scale.set(sc);
-        s.g.alpha = (1 - t) * 0.85;
+        s.g.alpha = (1 - t) * 0.82;
       } else {
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        if (s.kind === 'spark') s.vy += 420 * dt;
-        const sc = 1 - t * 0.65;
+        if (s.kind === 'spark') s.vy += 380 * dt;
+        const sc = 1 - t * 0.55;
         s.g.position.set(s.x, s.y);
         s.g.scale.set(sc);
-        s.g.alpha = (1 - t) * (s.kind === 'flame' ? 0.75 : 0.95);
+        s.g.alpha = (1 - t) * (s.kind === 'flame' ? 0.78 : 0.94);
       }
     }
   }

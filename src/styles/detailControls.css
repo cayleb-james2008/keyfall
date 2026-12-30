@@ -1,0 +1,182 @@
+/* Left Telemetry Rail interactive controls: Difficulty, Mods, Rate Gauge, Play CTA */
+
+.rail-section-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.diff-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.diff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.diff-pill strong {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: inherit;
+}
+
+.diff-pill:hover:not(:disabled):not([aria-pressed='true']) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+button.diff-pill[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
+}
+
+.diff-pill-star { color: var(--call); }
+.diff-pill[aria-pressed='true'] .diff-pill-star { color: #000000; }
+
+/* Compact 8-mod matrix */
+.mods-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mods-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mod-chip {
+  min-height: 25px;
+  height: 25px;
+  padding: 0 4px;
+  border: 1px solid var(--hair);
+  border-radius: 0;
+  background: rgba(6, 7, 8, 0.72);
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mod-chip:hover:not(:disabled):not([aria-pressed='true']) {
+  border-color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+
+button.mod-chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
+}
+
+button.mod-chip--auto[aria-pressed='true'] {
+  background: var(--call);
+  border-color: var(--call);
+  color: #000000;
+}
+
+/* Kairos Ticked Speed Rate Gauge */
+.rate-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rate-gauge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.rate-gauge-val { color: var(--ink); font-size: 12px; }
+
+.rate-gauge-control {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.rate-gauge-control .k-ruler-bar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rate-gauge-input {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rate-gauge-control:has(.rate-gauge-input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.rate-gauge-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--dim);
+}
+
+/* Command Action Stack */
+.detail-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.play-cta {
+  width: 100%;
+  height: 44px;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  justify-content: space-between;
+  padding: 0 14px;
+}
+
+.detail-sub-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.detail-sub-actions--single { grid-template-columns: 1fr; }
+.detail-sub-actions .k-btn { height: 30px; font-size: 10.5px; }
