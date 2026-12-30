@@ -1,5 +1,5 @@
 import { Container, Text, TextStyle } from 'pixi.js';
-import type { GameSnapshot } from '../types/replay';
+import type { GameSnapshot, JudgmentType } from '../types/replay';
 import {
   clamp,
   easeOutCubic,
@@ -12,19 +12,26 @@ import {
   KF_VERMILION,
 } from './colorUtils';
 
+const COMBO_MILESTONES = new Set([50, 100, 200, 300, 500, 1000]);
+
 export class ManiaHud {
   public readonly container = new Container();
   private readonly comboText: Text;
   private readonly comboCaption: Text;
   private readonly judgeText: Text;
   private readonly timingChip: Text;
+  private baseComboColor: string;
   private lastJudgeStamp = -1;
+  private lastJudgment: JudgmentType | null = null;
   private lastCombo = 0;
+  private lastMilestone = 0;
   private judgePopTimer = 0;
   private comboPopTimer = 0;
+  private milestoneTimer = 0;
   private reduceMotion = false;
 
   constructor(comboColor: string) {
+    this.baseComboColor = comboColor;
     this.comboText = new Text({
       text: '',
       style: new TextStyle({
@@ -78,7 +85,8 @@ export class ManiaHud {
   }
 
   setComboColor(color: string): void {
-    this.comboText.style.fill = color;
+    this.baseComboColor = color;
+    if (this.milestoneTimer <= 0) this.comboText.style.fill = color;
   }
 
   setReduceMotion(value: boolean): void {
@@ -98,6 +106,7 @@ export class ManiaHud {
   update(snapshot: GameSnapshot, dtSeconds: number): void {
     if (snapshot.lastJudgment && snapshot.lastJudgmentTimeMs !== this.lastJudgeStamp) {
       this.lastJudgeStamp = snapshot.lastJudgmentTimeMs;
+      this.lastJudgment = snapshot.lastJudgment;
       this.judgePopTimer = 0.42;
       this.judgeText.text = JUDGMENT_LABELS[snapshot.lastJudgment];
       this.judgeText.style.fill = JUDGMENT_COLORS[snapshot.lastJudgment];
@@ -114,20 +123,31 @@ export class ManiaHud {
 
     if (snapshot.combo !== this.lastCombo && snapshot.combo > 0) {
       this.lastCombo = snapshot.combo;
-      this.comboPopTimer = 0.14;
+      const isMilestone = COMBO_MILESTONES.has(snapshot.combo) && snapshot.combo > this.lastMilestone;
+      if (isMilestone) {
+        this.lastMilestone = snapshot.combo;
+        this.comboPopTimer = 0.28;
+        this.milestoneTimer = 0.46;
+      } else {
+        this.comboPopTimer = 0.14;
+      }
     } else if (snapshot.combo === 0) {
       this.lastCombo = 0;
+      this.lastMilestone = 0;
+      this.milestoneTimer = 0;
     }
 
     this.judgePopTimer = Math.max(0, this.judgePopTimer - dtSeconds);
     this.comboPopTimer = Math.max(0, this.comboPopTimer - dtSeconds);
+    this.milestoneTimer = Math.max(0, this.milestoneTimer - dtSeconds);
 
     const hasJudge = this.judgePopTimer > 0;
     this.judgeText.visible = hasJudge;
     this.timingChip.visible = hasJudge && this.timingChip.text.length > 0;
     this.judgeText.alpha = clamp(this.judgePopTimer / 0.18, 0, 1);
     const judgeT = 1 - this.judgePopTimer / 0.42;
-    this.judgeText.scale.set(this.reduceMotion ? 1 : 0.94 + easeOutCubic(Math.min(1, judgeT * 3)) * 0.08);
+    const judgeBoost = this.lastJudgment === 'MAX' ? 0.12 : 0.08;
+    this.judgeText.scale.set(this.reduceMotion ? 1 : 0.94 + easeOutCubic(Math.min(1, judgeT * 3)) * judgeBoost);
     this.timingChip.alpha = this.judgeText.alpha * 0.94;
 
     const showCombo = snapshot.combo > 0;
@@ -135,7 +155,13 @@ export class ManiaHud {
     this.comboCaption.visible = showCombo;
     if (showCombo) {
       this.comboText.text = String(snapshot.combo);
-      const pop = this.reduceMotion ? 1 : 1 + (this.comboPopTimer / 0.14) * 0.11;
+      const isMilestoning = this.milestoneTimer > 0;
+      this.comboText.style.fill = isMilestoning ? KF_CYAN : this.baseComboColor;
+      this.comboCaption.text = isMilestoning ? 'MILESTONE' : 'COMBO';
+      this.comboCaption.style.fill = isMilestoning ? '#38BDF8' : '#9A9893';
+      const popAmp = isMilestoning ? 0.22 : 0.11;
+      const popSpan = isMilestoning ? 0.28 : 0.14;
+      const pop = this.reduceMotion ? 1 : 1 + (this.comboPopTimer / popSpan) * popAmp;
       this.comboText.scale.set(pop);
     }
   }

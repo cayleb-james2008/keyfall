@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { HitsoundPackId, NoteShape, SkinConfig } from '../types/skin';
 import { SkinPreviewCanvas } from './SkinPreviewCanvas';
+import { PACK_LABELS, SkinLibraryGrid } from './SkinLibraryGrid';
 import { importOskFile } from '../api/client';
 
 interface SkinForgeModalProps {
@@ -15,6 +16,8 @@ interface SkinForgeModalProps {
   onClose: () => void;
 }
 
+type SkinTab = 'library' | 'builder';
+
 const SHAPES: ReadonlyArray<{ id: NoteShape; short: string; label: string }> = [
   { id: 'bar', short: 'Bar', label: 'Bar' },
   { id: 'orb', short: 'Orb', label: 'Orb' },
@@ -22,13 +25,7 @@ const SHAPES: ReadonlyArray<{ id: NoteShape; short: string; label: string }> = [
   { id: 'diamond', short: 'Dia', label: 'Diamond' },
 ];
 
-const PACKS: ReadonlyArray<{ id: HitsoundPackId; label: string }> = [
-  { id: 'soft-thock', label: 'Soft Thock' },
-  { id: 'crisp-click', label: 'Crisp Click' },
-  { id: 'mech-switch', label: 'Mech Switch' },
-  { id: 'arcade-synth', label: 'Arcade Synth' },
-  { id: 'taiko-wood', label: 'Taiko Wood' },
-];
+const PACKS: ReadonlyArray<HitsoundPackId> = ['soft-thock', 'crisp-click', 'mech-switch', 'arcade-synth', 'taiko-wood'];
 
 export function SkinForgeModal({
   open,
@@ -41,6 +38,7 @@ export function SkinForgeModal({
   onClose,
 }: SkinForgeModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [tab, setTab] = useState<SkinTab>('library');
   const [name, setName] = useState('Custom Reference Skin');
   const [shape, setShape] = useState<NoteShape>('bar');
   const [pack, setPack] = useState<HitsoundPackId>('soft-thock');
@@ -58,8 +56,19 @@ export function SkinForgeModal({
   }, [open]);
 
   const activeSkin = skins.find((s) => s.id === activeSkinId) ?? skins[0];
+  const builtInCount = skins.filter((s) => s.builtIn).length;
+  const inBuilder = tab === 'builder';
   const previewColors = draftSkin?.colors ?? activeSkin.colors;
-  const previewShape = shape;
+  const previewShape = inBuilder || draftSkin ? shape : activeSkin.shape;
+  const previewPack = inBuilder || draftSkin ? pack : activeSkin.hitsoundPack;
+
+  const handleSelectLibrarySkin = (skin: SkinConfig) => {
+    setDraftSkin(null);
+    setError(null);
+    onSelectSkin(skin.id);
+    setShape(skin.shape);
+    setPack(skin.hitsoundPack);
+  };
 
   const handleImageFiles = async (files: FileList | null) => {
     const file = files?.[0];
@@ -91,6 +100,8 @@ export function SkinForgeModal({
       };
       onAddSkin(merged);
       onSelectSkin(merged.id);
+      setDraftSkin(null);
+      setTab('library');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not import .osk archive.');
     } finally {
@@ -110,147 +121,119 @@ export function SkinForgeModal({
   return (
     <dialog
       ref={dialogRef}
-      className="kf-dialog"
+      className="kf-dialog kf-dialog--skin"
       aria-labelledby="skin-forge-title"
       onCancel={(e) => { e.preventDefault(); onClose(); }}
     >
       <div className="kf-modal-head">
         <div className="kf-modal-head-copy">
-          <h2 id="skin-forge-title" className="kf-modal-title">Skin Forge</h2>
-          <span className="kf-modal-sub">Palette &amp; Geometry Studio</span>
+          <h2 id="skin-forge-title" className="kf-modal-title">Skin Library</h2>
+          <span className="kf-modal-sub">{builtInCount} Built-in Skins · Custom Builder</span>
         </div>
-        <button type="button" className="kf-btn kf-btn--sm kf-btn--ghost" onClick={onClose} aria-label="Close Skin Forge">
+        <button type="button" className="kf-btn kf-btn--sm kf-btn--ghost" onClick={onClose} aria-label="Close Skin Library">
           <X size={15} strokeWidth={1.6} aria-hidden="true" />
         </button>
       </div>
 
       <div className="kf-modal-body">
+        <div className="kf-skin-tabs" role="tablist" aria-label="Skin studio tabs">
+          <button
+            type="button" role="tab" className="kf-seg-item" data-testid="skin-tab-library"
+            aria-selected={tab === 'library'} onClick={() => { setTab('library'); setError(null); }}
+          >
+            Skin Library
+          </button>
+          <button
+            type="button" role="tab" className="kf-seg-item" data-testid="skin-tab-builder"
+            aria-selected={tab === 'builder'} onClick={() => { setTab('builder'); setError(null); }}
+          >
+            Custom Builder
+          </button>
+        </div>
+
         <div className="kf-skin-grid">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-            <span className="kf-field-label">Preset &amp; Custom Skins</span>
-            <div className="kf-skin-presets">
-              {skins.map((s) => {
-                const selected = !draftSkin && s.id === activeSkinId;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className="kf-skin-row"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      setDraftSkin(null);
-                      onSelectSkin(s.id);
-                      setShape(s.shape);
-                      setPack(s.hitsoundPack);
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, width: '100%' }}>
-                      <strong style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {s.name}
-                      </strong>
-                      {selected && <span className="kf-badge kf-badge--accent">On</span>}
-                    </div>
-                    <div className="kf-skin-swatches" aria-hidden="true">
-                      {s.colors.lanes.map((c, i) => (
-                        <span key={i} className="kf-skin-swatch" style={{ background: c }} />
+          <div className="kf-skin-left">
+            {tab === 'library' ? (
+              <SkinLibraryGrid
+                skins={skins}
+                activeSkinId={activeSkinId}
+                hasDraft={Boolean(draftSkin)}
+                onSelectSkin={handleSelectLibrarySkin}
+              />
+            ) : (
+              <div className="kf-skin-builder">
+                <div
+                  className="kf-dropzone"
+                  data-active={dragActive}
+                  onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragActive(false); void handleImageFiles(e.dataTransfer.files); }}
+                >
+                  <input
+                    type="file" accept="image/*" aria-label="Upload reference image for skin palette"
+                    className="kf-dropzone-input"
+                    onFocus={() => setDragActive(true)} onBlur={() => setDragActive(false)}
+                    onChange={(e) => void handleImageFiles(e.target.files)}
+                  />
+                  <strong className="kf-dropzone-title">
+                    {busy ? 'Extracting OKLCH palette...' : 'Drop reference image or click to browse'}
+                  </strong>
+                  <span className="kf-dropzone-sub tabular">Local contrast-locked 4K + Std extraction</span>
+                </div>
+
+                <div className="kf-field-grid-2">
+                  <label className="kf-field">
+                    <span className="kf-field-label">Style Name</span>
+                    <input type="text" className="kf-input" value={name} onChange={(e) => setName(e.target.value)} />
+                  </label>
+
+                  <div className="kf-field">
+                    <span className="kf-field-label">Note Shape</span>
+                    <div className="kf-seg kf-seg--full kf-seg--tall" role="group" aria-label="Note shape">
+                      {SHAPES.map((s) => (
+                        <button
+                          key={s.id} type="button" aria-label={s.label} aria-pressed={shape === s.id}
+                          className="kf-seg-item kf-seg-item--compact" onClick={() => setShape(s.id)}
+                        >
+                          {s.short}
+                        </button>
                       ))}
                     </div>
-                    <span className="tabular" style={{ fontSize: 10.5, color: 'var(--ink-2)', textTransform: 'uppercase' }}>
-                      {s.shape} · {s.hitsoundPack}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                  </div>
 
-            <div
-              className="kf-dropzone"
-              data-active={dragActive}
-              style={{ minHeight: 82 }}
-              onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={(e) => { e.preventDefault(); setDragActive(false); void handleImageFiles(e.dataTransfer.files); }}
-            >
-              <input
-                type="file"
-                accept="image/*"
-                aria-label="Upload reference image for skin palette"
-                style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }}
-                onFocus={() => setDragActive(true)}
-                onBlur={() => setDragActive(false)}
-                onChange={(e) => void handleImageFiles(e.target.files)}
-              />
-              <strong style={{ pointerEvents: 'none', color: 'var(--ink)', fontSize: 12.5, fontWeight: 600 }}>
-                {busy ? 'Extracting OKLCH palette...' : 'Drop reference image or click to browse'}
-              </strong>
-              <span className="tabular" style={{ pointerEvents: 'none', fontSize: 10.5, color: 'var(--ink-2)' }}>
-                Local contrast-locked 4K extraction
-              </span>
-            </div>
+                  <label className="kf-field">
+                    <span className="kf-field-label">Hitsound Pack</span>
+                    <select className="kf-select" value={pack} onChange={(e) => setPack(e.target.value as HitsoundPackId)}>
+                      {PACKS.map((p) => <option key={p} value={p}>{PACK_LABELS[p]}</option>)}
+                    </select>
+                  </label>
 
-            <div className="kf-field-grid-2" style={{ gap: 12 }}>
-              <label className="kf-field">
-                <span className="kf-field-label">Style Name</span>
-                <input type="text" className="kf-input" value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-
-              <div className="kf-field">
-                <span className="kf-field-label">Note Shape</span>
-                <div className="kf-seg kf-seg--full" style={{ height: 36 }} role="group" aria-label="Note shape">
-                  {SHAPES.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-label={s.label}
-                      aria-pressed={shape === s.id}
-                      className="kf-seg-item"
-                      style={{ height: '100%', padding: '0 4px', minWidth: 0 }}
-                      onClick={() => setShape(s.id)}
-                    >
-                      {s.short}
-                    </button>
-                  ))}
+                  <div className="kf-field">
+                    <span className="kf-field-label">Import .osk Pack</span>
+                    <label className="kf-btn kf-file-btn">
+                      <span className="kf-file-label">{oskName ?? 'Select .osk'}</span>
+                      <input type="file" className="sr-only" accept=".osk,application/zip" onChange={(e) => void handleImportOsk(e.target.files?.[0] ?? null)} />
+                    </label>
+                  </div>
                 </div>
               </div>
-
-              <label className="kf-field">
-                <span className="kf-field-label">Hitsound Pack</span>
-                <select className="kf-select" value={pack} onChange={(e) => setPack(e.target.value as HitsoundPackId)}>
-                  {PACKS.map((p) => (
-                    <option key={p.id} value={p.id}>{p.label}</option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="kf-field">
-                <span className="kf-field-label">Import .osk Pack</span>
-                <label className="kf-btn" style={{ height: 36, width: '100%', overflow: 'hidden', justifyContent: 'flex-start' }}>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5 }}>
-                    {oskName ?? 'Select .osk'}
-                  </span>
-                  <input
-                    type="file"
-                    className="sr-only"
-                    accept=".osk,application/zip"
-                    onChange={(e) => void handleImportOsk(e.target.files?.[0] ?? null)}
-                  />
-                </label>
-              </div>
-            </div>
+            )}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span className="kf-field-label">Live 4K Preview</span>
+          <div className="kf-skin-right">
+            <div className="kf-skin-preview-head">
+              <span className="kf-field-label">Live Preview</span>
               <span className={draftSkin ? 'kf-badge kf-badge--accent' : 'kf-badge'}>
                 {draftSkin ? 'Draft' : activeSkin.name}
               </span>
             </div>
-            <SkinPreviewCanvas colors={previewColors} shape={previewShape} reduceMotion={reduceMotion} />
-            {draftSkin && (
+            <SkinPreviewCanvas colors={previewColors} shape={previewShape} hitsoundPack={previewPack} reduceMotion={reduceMotion} />
+            {draftSkin ? (
               <div className="kf-badge kf-badge--accent" role="status" style={{ alignSelf: 'flex-start' }}>
                 Unsaved reference palette ready
               </div>
+            ) : (
+              <p className="kf-skin-desc">{activeSkin.description}</p>
             )}
           </div>
         </div>

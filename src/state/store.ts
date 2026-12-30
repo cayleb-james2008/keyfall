@@ -18,6 +18,7 @@ export interface LocalScoreEntry {
 
 export interface KeyfallState {
   keybinds: [string, string, string, string];
+  stdKeybinds: [string, string];
   scrollSpeed: number; // 10..40, default 24
   upscroll: boolean;
   audioOffsetMs: number; // -250..250
@@ -37,6 +38,8 @@ export interface KeyfallState {
 
   setKeybind: (lane: 0 | 1 | 2 | 3, code: string) => void;
   resetKeybinds: () => void;
+  setStdKeybind: (slot: 0 | 1, code: string) => void;
+  resetStdKeybinds: () => void;
   setScrollSpeed: (speed: number) => void;
   setUpscroll: (upscroll: boolean) => void;
   setAudioOffsetMs: (offsetMs: number) => void;
@@ -55,6 +58,7 @@ export interface KeyfallState {
 }
 
 export const DFJK_DEFAULTS: [string, string, string, string] = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'];
+export const STD_KEYBIND_DEFAULTS: [string, string] = ['KeyW', 'KeyE'];
 
 function scoreKey(songId: string, difficultyId: string): string {
   return `${songId}::${difficultyId}`;
@@ -64,6 +68,7 @@ export const useKeyfallStore = create<KeyfallState>()(
   persist(
     (set) => ({
       keybinds: [...DFJK_DEFAULTS] as [string, string, string, string],
+      stdKeybinds: [...STD_KEYBIND_DEFAULTS] as [string, string],
       scrollSpeed: 24,
       upscroll: false,
       audioOffsetMs: 0,
@@ -93,6 +98,17 @@ export const useKeyfallStore = create<KeyfallState>()(
         }),
 
       resetKeybinds: () => set({ keybinds: [...DFJK_DEFAULTS] as [string, string, string, string] }),
+
+      setStdKeybind: (slot, code) =>
+        set((s) => {
+          const next = [...s.stdKeybinds] as [string, string];
+          const other: 0 | 1 = slot === 0 ? 1 : 0;
+          if (next[other] === code) next[other] = next[slot];
+          next[slot] = code;
+          return { stdKeybinds: next };
+        }),
+
+      resetStdKeybinds: () => set({ stdKeybinds: [...STD_KEYBIND_DEFAULTS] as [string, string] }),
 
       setScrollSpeed: (speed) => set({ scrollSpeed: Math.max(10, Math.min(40, Math.round(speed))) }),
       setUpscroll: (upscroll) => set({ upscroll }),
@@ -178,6 +194,7 @@ export const useKeyfallStore = create<KeyfallState>()(
       name: 'keyfall-store-v1',
       partialize: (s) => ({
         keybinds: s.keybinds,
+        stdKeybinds: s.stdKeybinds,
         scrollSpeed: s.scrollSpeed,
         upscroll: s.upscroll,
         audioOffsetMs: s.audioOffsetMs,

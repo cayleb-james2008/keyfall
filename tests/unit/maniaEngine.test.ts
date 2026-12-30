@@ -150,4 +150,28 @@ describe('ManiaEngine', () => {
     expect(snap.score).toBe(1000000);
     expect(snap.grade).toBe('SS');
   });
+
+  it('holds Auto tap key flash for 55ms and cleanly hits rapid same-lane jacks', () => {
+    const map = makeManiaMap([
+      { lane: 0, timeMs: 1000 },
+      { lane: 1, timeMs: 1200 },
+      { lane: 1, timeMs: 1235 },
+    ]);
+    const engine = new ManiaEngine(map, { ...DEFAULT_MODS, auto: true });
+
+    engine.update(1000);
+    expect(engine.getSnapshot().lanePressed[0]).toBe(true);
+    engine.update(1040);
+    expect(engine.getSnapshot().lanePressed[0]).toBe(true);
+    engine.update(1055);
+    expect(engine.getSnapshot().lanePressed[0]).toBe(false);
+
+    engine.update(1200);
+    expect(engine.getSnapshot().lanePressed[1]).toBe(true);
+    engine.update(1235);
+    expect(engine.getSnapshot().lanePressed[1]).toBe(true);
+    expect(engine.getSnapshot().judgments.MAX).toBe(3);
+    engine.update(1290);
+    expect(engine.getSnapshot().lanePressed[1]).toBe(false);
+  });
 });

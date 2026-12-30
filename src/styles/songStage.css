@@ -1,10 +1,10 @@
-/* Keyfall — Left Hero Track Stage, Difficulty Strip, Waveform Scrubber & Mods Drawer */
+/* Keyfall — Left Hero Vinyl Jacket Stage, Difficulty Strip, Waveform Scrubber & Mods Drawer */
 
 .kf-hero-stage {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(16px, 2.4vh, 26px);
+  gap: clamp(16px, 2.5vh, 26px);
   min-width: 0;
   min-height: 0;
   max-width: 780px;
@@ -13,25 +13,42 @@
 
 .kf-hero-head {
   display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
-  gap: 26px;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 34px;
   align-items: end;
 }
 
+/* Oversized Vinyl Album Jacket with subtle peeking record */
 .kf-cover-frame {
-  width: 184px;
-  height: 184px;
-  border-radius: var(--radius);
-  border: 1px solid var(--hairline-strong);
+  position: relative;
+  width: 248px;
+  height: 248px;
+  border-radius: 3px;
+  border: 1px solid rgba(244, 242, 237, 0.24);
   background: var(--surface);
-  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.72);
-  overflow: hidden;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(0, 0, 0, 0.6);
   flex: none;
+  z-index: 1;
+}
+
+.kf-cover-frame::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  right: -28px;
+  width: 56px;
+  border-radius: 0 50% 50% 0;
+  background: radial-gradient(circle at 0% 50%, #24242c 0%, #0b0b10 52%, #1e1e28 74%, #09090d 100%);
+  border-right: 1px solid rgba(244, 242, 237, 0.26);
+  box-shadow: 12px 0 26px rgba(0, 0, 0, 0.68);
+  z-index: -1;
 }
 
 .kf-cover-img {
   width: 100%;
   height: 100%;
+  border-radius: 2px;
   object-fit: cover;
   display: block;
 }
@@ -39,9 +56,9 @@
 .kf-hero-copy {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
-  padding-bottom: 2px;
+  padding-bottom: 4px;
 }
 
 .kf-track-kicker {
@@ -58,13 +75,15 @@
 .kf-track-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(32px, 3vw, 50px);
-  font-weight: 700;
-  line-height: 1.0;
-  letter-spacing: -0.035em;
+  font-size: clamp(32px, 3.2vw, 52px);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.038em;
   color: var(--ink);
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-wrap: balance;
@@ -74,7 +93,7 @@
   margin: 0;
   font-size: 16px;
   font-weight: 500;
-  color: var(--ink-2);
+  color: rgba(244, 242, 237, 0.78);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -93,7 +112,7 @@
 
 .kf-meta-sep { color: var(--ink-3); }
 
-/* Tactile Difficulty Selector */
+/* Tactile arcade difficulty pills */
 .kf-diff-row {
   display: flex;
   flex-wrap: wrap;
@@ -103,30 +122,34 @@
 .kf-diff-btn {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   height: 36px;
   padding: 0 13px;
-  border-radius: var(--radius);
-  border: 1px solid var(--hairline-strong);
-  background: rgba(10, 10, 14, 0.88);
+  border-radius: 2px;
+  border: 1px solid rgba(244, 242, 237, 0.16);
+  border-left: 3px solid rgba(244, 242, 237, 0.18);
+  background: rgba(8, 8, 12, 0.80);
+  backdrop-filter: blur(8px);
   color: var(--ink-2);
   font-family: var(--font-display);
   font-size: 12.5px;
-  font-weight: 500;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
 }
 
 .kf-diff-btn:hover:not([aria-pressed='true']) {
-  background: rgba(20, 20, 26, 0.88);
+  background: rgba(22, 22, 30, 0.90);
   border-color: var(--hairline-strong);
   color: var(--ink);
+  transform: translateY(-1px);
 }
 
 .kf-diff-btn[aria-pressed='true'] {
-  background: var(--surface-raised);
-  border-color: var(--hairline-strong);
+  background: rgba(28, 28, 36, 0.95);
+  border-color: rgba(244, 242, 237, 0.36);
+  border-left-color: var(--accent);
   color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
 }
 
 .kf-diff-star {
@@ -135,7 +158,7 @@
   color: var(--ink-3);
 }
 
-.kf-diff-btn[aria-pressed='true'] .kf-diff-star { color: var(--accent); font-weight: 600; }
+.kf-diff-btn[aria-pressed='true'] .kf-diff-star { color: var(--accent); font-weight: 700; }
 
 /* Interactive Acoustic Waveform Scrubber */
 .kf-waveform {
@@ -152,7 +175,7 @@
   gap: 12px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--ink-3);
+  color: var(--ink-2);
   letter-spacing: 0.04em;
 }
 
@@ -160,19 +183,19 @@
 
 .kf-waveform-track {
   position: relative;
-  height: 54px;
-  border-radius: var(--radius);
-  border: 1px solid var(--hairline-strong);
-  background: rgba(10, 10, 14, 0.88);
+  height: 52px;
+  border-radius: 2px;
+  border: 1px solid rgba(244, 242, 237, 0.16);
+  background: rgba(8, 8, 12, 0.78);
+  backdrop-filter: blur(8px);
   cursor: pointer;
   overflow: hidden;
   touch-action: none;
 }
 
-.kf-waveform-track:hover { border-color: var(--hairline-strong); }
 .kf-waveform-canvas { display: block; width: 100%; height: 100%; }
 
-/* Command Row & Progressive-Disclosure Mods & Rate Drawer */
+/* Command Row & Kinetic Launch Button */
 .kf-cmd-wrap {
   position: relative;
   display: flex;
@@ -185,19 +208,36 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 .kf-play-btn {
-  height: 44px;
-  min-width: 176px;
-  padding: 0 18px;
+  height: 48px;
+  min-width: 196px;
+  padding: 0 22px;
   justify-content: space-between;
-  font-size: 14px;
-  letter-spacing: 0.08em;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #050507;
+  border-radius: 2px;
+  box-shadow: 0 12px 34px rgba(255, 61, 46, 0.34);
 }
 
-.kf-cmd-secondary { height: 44px; padding: 0 16px; }
+.kf-play-btn:hover:not(:disabled) {
+  background: #ff5648;
+  border-color: #ff5648;
+  box-shadow: 0 14px 40px rgba(255, 61, 46, 0.48);
+}
+
+.kf-cmd-secondary {
+  height: 48px;
+  padding: 0 16px;
+  background: rgba(10, 10, 14, 0.80);
+  backdrop-filter: blur(8px);
+}
 .kf-mods-trigger[data-has-mods='true'] { border-color: rgba(255, 61, 46, 0.55); color: var(--ink); }
 
 .kf-mods-drawer {
@@ -209,7 +249,8 @@
   padding: 14px 16px;
   border-radius: var(--radius);
   border: 1px solid var(--hairline-strong);
-  background: var(--surface);
+  background: rgba(12, 12, 16, 0.96);
+  backdrop-filter: blur(12px);
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.85);
   display: flex;
   flex-direction: column;
@@ -227,43 +268,22 @@
   color: var(--ink-2);
 }
 
-.kf-mods-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
+.kf-mods-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .kf-rate-row { display: flex; flex-direction: column; gap: 8px; }
-
-.kf-rate-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-2);
-}
-
-.kf-mods-drawer-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
-}
+.kf-rate-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+.kf-mods-drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--hairline); }
 
 @media (max-width: 1480px), (max-height: 780px) {
-  .kf-hero-stage { gap: 14px; max-width: 512px; }
-  .kf-hero-head { grid-template-columns: 132px minmax(0, 1fr); gap: 18px; }
-  .kf-cover-frame { width: 132px; height: 132px; }
-  .kf-track-title { font-size: clamp(24px, 2.25vw, 34px); }
+  .kf-hero-stage { gap: 14px; max-width: 540px; }
+  .kf-hero-head { grid-template-columns: 168px minmax(0, 1fr); gap: 26px; }
+  .kf-cover-frame { width: 168px; height: 168px; }
+  .kf-cover-frame::after { right: -16px; width: 32px; }
+  .kf-track-title { font-size: clamp(25px, 2.5vw, 38px); }
   .kf-track-artist { font-size: 14px; }
   .kf-track-meta { font-size: 11px; gap: 6px; }
   .kf-diff-row { gap: 6px; }
   .kf-diff-btn { height: 32px; padding: 0 10px; gap: 7px; font-size: 11.5px; }
-  .kf-diff-star { font-size: 11px; }
   .kf-waveform-track { height: 44px; }
-  .kf-play-btn { height: 38px; min-width: 152px; padding: 0 14px; font-size: 13px; }
-  .kf-cmd-secondary { height: 38px; padding: 0 13px; }
+  .kf-play-btn { height: 42px; min-width: 164px; padding: 0 16px; font-size: 13.5px; }
+  .kf-cmd-secondary { height: 42px; padding: 0 13px; }
 }

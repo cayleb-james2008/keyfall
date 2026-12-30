@@ -2,6 +2,7 @@ import { Container, Text, TextStyle } from 'pixi.js';
 import type { GameSnapshot } from '../types/replay';
 import {
   clamp,
+  easeOutCubic,
   FONT_DISPLAY,
   FONT_MONO,
   JUDGMENT_COLORS,
@@ -20,6 +21,7 @@ export class StdHud {
   private readonly spinnerLabel: Text;
   private lastJudgeStamp = -1;
   private judgeTimer = 0;
+  private reduceMotion = false;
 
   constructor() {
     this.judgeText = new Text({
@@ -76,13 +78,20 @@ export class StdHud {
     this.spinnerOverlay.addChild(this.spinnerText, this.spinnerLabel);
   }
 
+  setReduceMotion(value: boolean): void {
+    this.reduceMotion = value;
+  }
+
   hideSpinner(): void {
     this.spinnerOverlay.visible = false;
   }
 
-  showSpinner(rpm: number): void {
+  showSpinner(rpm: number, completed = false): void {
     this.spinnerOverlay.visible = true;
     this.spinnerText.text = String(Math.round(rpm));
+    this.spinnerText.style.fill = completed ? '#38BDF8' : '#F4F2ED';
+    this.spinnerLabel.text = completed ? 'CLEAR' : 'RPM';
+    this.spinnerLabel.style.fill = completed ? '#38BDF8' : '#9A9893';
   }
 
   layout(centerX: number, judgeY: number): void {
@@ -112,6 +121,8 @@ export class StdHud {
     this.judgeText.visible = hasJudge;
     this.timingChip.visible = hasJudge && this.timingChip.text.length > 0;
     this.judgeText.alpha = clamp(this.judgeTimer / 0.2, 0, 1);
+    const t = 1 - this.judgeTimer / 0.4;
+    this.judgeText.scale.set(this.reduceMotion ? 1 : 0.92 + easeOutCubic(Math.min(1, t * 3.2)) * 0.1);
     this.timingChip.alpha = this.judgeText.alpha * 0.92;
     return triggeredColor;
   }

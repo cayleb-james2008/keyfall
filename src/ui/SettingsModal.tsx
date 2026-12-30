@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { keyCodeToLabel } from './format';
 import { OffsetWizard } from './OffsetWizard';
+import { DEFAULT_STD_KEYS, SettingsKeybinds } from './SettingsKeybinds';
 
 export interface SettingsValues {
   keybinds: [string, string, string, string];
+  stdKeybinds?: [string, string];
   scrollSpeed: number;
   downscroll: boolean;
   laneCoverPct: number;
@@ -23,7 +24,9 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-const DEFAULT_KEYS: [string, string, string, string] = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'];
+function approxScrollWindowMs(speed: number): number {
+  return Math.round(760 / ((speed / 20) * 1.15));
+}
 
 function HardwareSlider({
   label,
@@ -72,8 +75,6 @@ function HardwareSlider({
 
 export function SettingsModal({ open, values, onChange, onClose }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [listeningLane, setListeningLane] = useState<number | null>(null);
-  const [bindError, setBindError] = useState<string | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -82,35 +83,15 @@ export function SettingsModal({ open, values, onChange, onClose }: SettingsModal
     else if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  useEffect(() => {
-    if (listeningLane === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.code === 'Escape') {
-        setListeningLane(null);
-        return;
-      }
-      if (values.keybinds.some((k, idx) => idx !== listeningLane && k === e.code)) {
-        setBindError(`"${keyCodeToLabel(e.code)}" is already bound to another lane.`);
-        return;
-      }
-      const next: [string, string, string, string] = [...values.keybinds];
-      next[listeningLane] = e.code;
-      onChange({ keybinds: next });
-      setBindError(null);
-      setListeningLane(null);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [listeningLane, values.keybinds, onChange]);
+  const stdKeybinds: [string, string] = values.stdKeybinds ?? DEFAULT_STD_KEYS;
+  const scrollWindowMs = approxScrollWindowMs(values.scrollSpeed);
 
   return (
     <dialog
       ref={dialogRef}
       className="kf-dialog"
       aria-labelledby="settings-modal-title"
-      onCancel={(e) => { e.preventDefault(); setListeningLane(null); onClose(); }}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
     >
       <div className="kf-modal-head">
         <div className="kf-modal-head-copy">
@@ -123,86 +104,56 @@ export function SettingsModal({ open, values, onChange, onClose }: SettingsModal
       </div>
 
       <div className="kf-modal-body">
+        <SettingsKeybinds
+          open={open}
+          keybinds={values.keybinds}
+          stdKeybinds={stdKeybinds}
+          onChangeMania={(keybinds) => onChange({ keybinds })}
+          onChangeStd={(next) => onChange({ stdKeybinds: next })}
+        />
+
         <div className="kf-field-grid-2" style={{ gap: 18 }}>
           <div className="kf-field">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="kf-field-label">4K Keybinds</span>
+            <span className="kf-field-label">Scroll Direction</span>
+            <div className="kf-seg kf-seg--full" role="group" aria-label="Scroll direction">
               <button
                 type="button"
-                className="kf-btn kf-btn--sm"
-                data-testid="reset-dfjk"
-                onClick={() => {
-                  onChange({ keybinds: [...DEFAULT_KEYS] });
-                  setBindError(null);
-                  setListeningLane(null);
-                }}
+                aria-pressed={values.downscroll}
+                className="kf-seg-item"
+                onClick={() => onChange({ downscroll: true })}
               >
-                Reset DFJK
+                Downscroll
+              </button>
+              <button
+                type="button"
+                aria-pressed={!values.downscroll}
+                className="kf-seg-item"
+                onClick={() => onChange({ downscroll: false })}
+              >
+                Upscroll
               </button>
             </div>
-            <div className="kf-keybind-row">
-              {values.keybinds.map((code, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="kf-keybind-slot"
-                  data-listening={listeningLane === i}
-                  aria-label={`Lane ${i + 1} keybind (${keyCodeToLabel(code)})`}
-                  onClick={() => { setBindError(null); setListeningLane(listeningLane === i ? null : i); }}
-                >
-                  <span className="tabular" style={{ fontSize: 10, color: 'var(--ink-3)' }}>L{i + 1}</span>
-                  <strong className="tabular" style={{ fontSize: 16 }}>
-                    {listeningLane === i ? '...' : keyCodeToLabel(code)}
-                  </strong>
-                </button>
-              ))}
-            </div>
-            {bindError && <div className="kf-error" role="alert">{bindError}</div>}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, justifyContent: 'center' }}>
-            <div className="kf-field">
-              <span className="kf-field-label">Scroll Direction</span>
-              <div className="kf-seg kf-seg--full" role="group" aria-label="Scroll direction">
-                <button
-                  type="button"
-                  aria-pressed={values.downscroll}
-                  className="kf-seg-item"
-                  onClick={() => onChange({ downscroll: true })}
-                >
-                  Downscroll
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={!values.downscroll}
-                  className="kf-seg-item"
-                  onClick={() => onChange({ downscroll: false })}
-                >
-                  Upscroll
-                </button>
-              </div>
-            </div>
-
-            <div className="kf-field">
-              <span className="kf-field-label">Reduce Motion</span>
-              <div className="kf-seg kf-seg--full" role="group" aria-label="Reduce motion">
-                <button
-                  type="button"
-                  aria-pressed={!values.reduceMotion}
-                  className="kf-seg-item"
-                  onClick={() => onChange({ reduceMotion: false })}
-                >
-                  Off
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={values.reduceMotion}
-                  className="kf-seg-item"
-                  onClick={() => onChange({ reduceMotion: true })}
-                >
-                  On
-                </button>
-              </div>
+          <div className="kf-field">
+            <span className="kf-field-label">Reduce Motion</span>
+            <div className="kf-seg kf-seg--full" role="group" aria-label="Reduce motion">
+              <button
+                type="button"
+                aria-pressed={!values.reduceMotion}
+                className="kf-seg-item"
+                onClick={() => onChange({ reduceMotion: false })}
+              >
+                Off
+              </button>
+              <button
+                type="button"
+                aria-pressed={values.reduceMotion}
+                className="kf-seg-item"
+                onClick={() => onChange({ reduceMotion: true })}
+              >
+                On
+              </button>
             </div>
           </div>
         </div>
@@ -210,13 +161,69 @@ export function SettingsModal({ open, values, onChange, onClose }: SettingsModal
         <hr className="kf-divider" />
 
         <div className="kf-field-grid-2" style={{ gap: '14px 20px' }}>
-          <HardwareSlider label="Scroll Speed" readout={`${values.scrollSpeed}`} min={10} max={40} step={1} value={values.scrollSpeed} onChange={(scrollSpeed) => onChange({ scrollSpeed })} />
-          <HardwareSlider label="Audio Offset" readout={`${values.audioOffsetMs >= 0 ? `+${values.audioOffsetMs}` : values.audioOffsetMs} ms`} min={-150} max={150} step={1} value={values.audioOffsetMs} onChange={(audioOffsetMs) => onChange({ audioOffsetMs })} />
-          <HardwareSlider label="Lane Cover" readout={`${values.laneCoverPct}%`} min={0} max={50} step={5} value={values.laneCoverPct} onChange={(laneCoverPct) => onChange({ laneCoverPct })} />
-          <HardwareSlider label="Background Dim" readout={`${values.bgDimPct}%`} min={20} max={100} step={5} value={values.bgDimPct} onChange={(bgDimPct) => onChange({ bgDimPct })} />
-          <HardwareSlider label="Master Volume" readout={`${Math.round(values.masterVolume * 100)}%`} min={0} max={1} step={0.05} value={values.masterVolume} onChange={(masterVolume) => onChange({ masterVolume })} />
-          <HardwareSlider label="Music Volume" readout={`${Math.round(values.musicVolume * 100)}%`} min={0} max={1} step={0.05} value={values.musicVolume} onChange={(musicVolume) => onChange({ musicVolume })} />
-          <HardwareSlider label="Hitsound Volume" readout={`${Math.round(values.hitsoundVolume * 100)}%`} min={0} max={1} step={0.05} value={values.hitsoundVolume} onChange={(hitsoundVolume) => onChange({ hitsoundVolume })} />
+          <HardwareSlider
+            label="Scroll Speed"
+            readout={`${values.scrollSpeed} (~${scrollWindowMs} ms)`}
+            min={10}
+            max={40}
+            step={1}
+            value={values.scrollSpeed}
+            onChange={(scrollSpeed) => onChange({ scrollSpeed })}
+          />
+          <HardwareSlider
+            label="Audio Offset"
+            readout={`${values.audioOffsetMs >= 0 ? `+${values.audioOffsetMs}` : values.audioOffsetMs} ms`}
+            min={-150}
+            max={150}
+            step={1}
+            value={values.audioOffsetMs}
+            onChange={(audioOffsetMs) => onChange({ audioOffsetMs })}
+          />
+          <HardwareSlider
+            label="Lane Cover"
+            readout={`${values.laneCoverPct}%`}
+            min={0}
+            max={50}
+            step={5}
+            value={values.laneCoverPct}
+            onChange={(laneCoverPct) => onChange({ laneCoverPct })}
+          />
+          <HardwareSlider
+            label="Background Dim"
+            readout={`${values.bgDimPct}%`}
+            min={20}
+            max={100}
+            step={5}
+            value={values.bgDimPct}
+            onChange={(bgDimPct) => onChange({ bgDimPct })}
+          />
+          <HardwareSlider
+            label="Master Volume"
+            readout={`${Math.round(values.masterVolume * 100)}%`}
+            min={0}
+            max={1}
+            step={0.05}
+            value={values.masterVolume}
+            onChange={(masterVolume) => onChange({ masterVolume })}
+          />
+          <HardwareSlider
+            label="Music Volume"
+            readout={`${Math.round(values.musicVolume * 100)}%`}
+            min={0}
+            max={1}
+            step={0.05}
+            value={values.musicVolume}
+            onChange={(musicVolume) => onChange({ musicVolume })}
+          />
+          <HardwareSlider
+            label="Hitsound Volume"
+            readout={`${Math.round(values.hitsoundVolume * 100)}%`}
+            min={0}
+            max={1}
+            step={0.05}
+            value={values.hitsoundVolume}
+            onChange={(hitsoundVolume) => onChange({ hitsoundVolume })}
+          />
         </div>
 
         <OffsetWizard currentOffsetMs={values.audioOffsetMs} onApplyOffset={(audioOffsetMs) => onChange({ audioOffsetMs })} />

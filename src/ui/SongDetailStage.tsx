@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { Download, Play, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { DifficultyStats, DifficultySummary, ModFlags, SongSummary } from '../types/beatmap';
 import type { GradeType } from '../types/replay';
-import { getExportOszUrl } from '../api/client';
+import { getExportOszUrl, subscribeJobEvents, upgradeSongToNeural } from '../api/client';
 import { NpsSparkline } from './NpsSparkline';
-import { formatCount, formatMapperLabel, formatStars, formatTime, gradeColor } from './format';
+import { formatCount, formatMapperLabel, formatStars, formatTime, gradeColor, scrollSpeedToMs } from './format';
 
 const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: string }> = [
   { key: 'doubleTime', code: 'DT', name: 'Double Time (1.50×)' },
@@ -15,6 +15,13 @@ const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: stri
   { key: 'hardRock', code: 'HR', name: 'Hard Rock' },
   { key: 'easy', code: 'EZ', name: 'Easy' },
 ];
+
+interface UpgradeStatus {
+  songId: string;
+  status: 'running' | 'done' | 'error';
+  progress: number;
+  message: string;
+}
 
 interface SongDetailStageProps {
   song: SongSummary | null;
@@ -33,12 +40,18 @@ interface SongDetailStageProps {
   onResetMods: () => void;
   onSeekPreview: (timeMs: number) => void;
   onPlay: (auto?: boolean) => void;
+  onOpenSkinModal?: () => void;
+  onSongUpgraded?: (songId: string) => void;
 }
 
 export function SongDetailStage(props: SongDetailStageProps) {
   const { song, diff, mods, scrollSpeed, activeSkinName, stats, bestGrade, previewTimeMs, reduceMotion } = props;
   const [modsOpen, setModsOpen] = useState(false);
+  const [upgrade, setUpgrade] = useState<UpgradeStatus | null>(null);
   const cmdWrapRef = useRef<HTMLDivElement | null>(null);
+  const upgradeUnsubRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => { upgradeUnsubRef.current?.(); }, []);
 
   useEffect(() => {
     if (!modsOpen) return;
@@ -50,10 +63,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
     };
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
+    return () => { window.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('keydown', onKeyDown); };
   }, [modsOpen]);
 
   if (!song || !diff) {
@@ -70,6 +80,9 @@ export function SongDetailStage(props: SongDetailStageProps) {
 
   const durationMs = diff.lengthMs || song.lengthMs || 120000;
   const canExport = song.source !== 'starter';
+  const isNeuralMapped = song.difficulties.some((d) => (d.engine ?? '').toLowerCase().includes('mapperator'));
+  const canUpgrade = canExport && !isNeuralMapped;
+  const activeUpgrade = upgrade && upgrade.songId === song.id ? upgrade : null;
   const activeModCodes = DRAWER_MODS.filter((m) => Boolean(mods[m.key])).map((m) => m.code);
   const customRate = Math.abs(mods.rate - 1) > 0.005;
   const hasCustomMods = activeModCodes.length > 0 || customRate;
@@ -77,6 +90,32 @@ export function SongDetailStage(props: SongDetailStageProps) {
     ? [...activeModCodes, ...(customRate ? [`${mods.rate.toFixed(2)}×`] : [])].join(' · ')
     : 'Mods & Rate';
   const modeStat = diff.mode === 'mania' ? `${diff.lnPercent.toFixed(0)}% LN` : `AR ${diff.ar.toFixed(1)}`;
+
+  const handleAiUpgrade = async () => {
+    if (activeUpgrade?.status === 'running') return;
+    upgradeUnsubRef.current?.();
+    const targetId = song.id;
+    setUpgrade({ songId: targetId, status: 'running', progress: 4, message: 'Queuing Mapperatorinator AI...' });
+    try {
+      const { jobId } = await upgradeSongToNeural(targetId);
+      upgradeUnsubRef.current = subscribeJobEvents(
+        jobId,
+        (ev) => {
+          if (ev.error) {
+            setUpgrade({ songId: targetId, status: 'error', progress: 0, message: ev.error });
+          } else if (ev.done) {
+            setUpgrade({ songId: targetId, status: 'done', progress: 100, message: ev.message || 'Upgraded to Mapperatorinator.' });
+            props.onSongUpgraded?.(targetId);
+          } else {
+            setUpgrade({ songId: targetId, status: 'running', progress: Math.round(ev.progress), message: ev.message || ev.stage });
+          }
+        },
+        (err) => setUpgrade({ songId: targetId, status: 'error', progress: 0, message: err.message }),
+      );
+    } catch (err) {
+      setUpgrade({ songId: targetId, status: 'error', progress: 0, message: err instanceof Error ? err.message : 'Upgrade failed' });
+    }
+  };
 
   return (
     <section className="kf-hero-stage" aria-label="Selected track stage">
@@ -97,9 +136,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
             </span>
             <span className="tabular">{formatStars(diff.starRating)}</span>
             {bestGrade && (
-              <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>
-                Best {bestGrade}
-              </span>
+              <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>Best {bestGrade}</span>
             )}
           </div>
 
@@ -125,13 +162,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
           const needsPrefix = !d.name.startsWith('4K') && !d.name.startsWith('Std');
           const label = needsPrefix ? `${d.mode === 'mania' ? '4K' : 'Std'} ${d.name}` : d.name;
           return (
-            <button
-              key={d.id}
-              type="button"
-              className="kf-diff-btn"
-              aria-pressed={diff.id === d.id}
-              onClick={() => props.onSelectDiff(d.id)}
-            >
+            <button key={d.id} type="button" className="kf-diff-btn" aria-pressed={diff.id === d.id} onClick={() => props.onSelectDiff(d.id)}>
               <span>{label}</span>
               <span className="kf-diff-star tabular">{formatStars(d.starRating)}</span>
             </button>
@@ -140,12 +171,8 @@ export function SongDetailStage(props: SongDetailStageProps) {
       </div>
 
       <NpsSparkline
-        bins={stats?.bins ?? []}
-        peakNps={stats?.peakNps ?? diff.peakNps ?? 0}
-        durationMs={durationMs}
-        previewTimeMs={previewTimeMs}
-        reduceMotion={reduceMotion}
-        onSeek={props.onSeekPreview}
+        bins={stats?.bins ?? []} peakNps={stats?.peakNps ?? diff.peakNps ?? 0}
+        durationMs={durationMs} previewTimeMs={previewTimeMs} reduceMotion={reduceMotion} onSeek={props.onSeekPreview}
       />
 
       <div className="kf-cmd-wrap" ref={cmdWrapRef}>
@@ -156,16 +183,10 @@ export function SongDetailStage(props: SongDetailStageProps) {
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {hasCustomMods && (
                   <button type="button" className="kf-btn kf-btn--sm kf-btn--ghost" onClick={props.onResetMods}>
-                    <RotateCcw size={12} aria-hidden="true" />
-                    Reset
+                    <RotateCcw size={12} aria-hidden="true" /> Reset
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="kf-btn kf-btn--sm kf-btn--ghost"
-                  aria-label="Close modifiers drawer"
-                  onClick={() => setModsOpen(false)}
-                >
+                <button type="button" className="kf-btn kf-btn--sm kf-btn--ghost" aria-label="Close modifiers drawer" onClick={() => setModsOpen(false)}>
                   <X size={13} aria-hidden="true" />
                 </button>
               </div>
@@ -174,12 +195,8 @@ export function SongDetailStage(props: SongDetailStageProps) {
             <div className="kf-mods-grid" role="group" aria-label="Gameplay modifiers">
               {DRAWER_MODS.map((m) => (
                 <button
-                  key={m.key}
-                  type="button"
-                  className="kf-btn kf-btn--sm"
-                  title={m.name}
-                  aria-pressed={Boolean(mods[m.key])}
-                  onClick={() => props.onToggleMod(m.key)}
+                  key={m.key} type="button" className="kf-btn kf-btn--sm" title={m.name}
+                  aria-pressed={Boolean(mods[m.key])} onClick={() => props.onToggleMod(m.key)}
                 >
                   {m.code}
                 </button>
@@ -192,72 +209,72 @@ export function SongDetailStage(props: SongDetailStageProps) {
                 <span className="tabular" style={{ color: 'var(--ink)' }}>{mods.rate.toFixed(2)}×</span>
               </div>
               <input
-                id="kf-rate-slider"
-                type="range"
-                min={0.5}
-                max={2.0}
-                step={0.05}
-                value={mods.rate}
-                aria-label="Playback rate"
-                className="kf-slider"
-                onChange={(e) => props.onRateChange(Number(e.target.value))}
+                id="kf-rate-slider" type="range" min={0.5} max={2.0} step={0.05} value={mods.rate}
+                aria-label="Playback rate" className="kf-slider" onChange={(e) => props.onRateChange(Number(e.target.value))}
               />
             </div>
 
             <div className="kf-rate-row">
               <div className="kf-rate-head">
                 <label htmlFor="kf-scroll-slider">Scroll Speed (4K)</label>
-                <span className="tabular" style={{ color: 'var(--ink)' }}>{scrollSpeed}</span>
+                <span className="tabular" style={{ color: 'var(--ink)' }}>
+                  {scrollSpeed} <span style={{ color: 'var(--ink-3)' }}>(~{scrollSpeedToMs(scrollSpeed)} ms)</span>
+                </span>
               </div>
               <input
-                id="kf-scroll-slider"
-                type="range"
-                min={10}
-                max={40}
-                step={1}
-                value={scrollSpeed}
-                aria-label="Scroll speed"
-                className="kf-slider"
-                onChange={(e) => props.onScrollSpeedChange(Number(e.target.value))}
+                id="kf-scroll-slider" type="range" min={10} max={40} step={1} value={scrollSpeed}
+                aria-label="Scroll speed" className="kf-slider" onChange={(e) => props.onScrollSpeedChange(Number(e.target.value))}
               />
             </div>
 
             <div className="kf-mods-drawer-foot">
-              <span className="tabular" style={{ fontSize: 11, color: 'var(--ink-3)' }}>Skin · {activeSkinName}</span>
-              {canExport && (
-                <a href={getExportOszUrl(song.id)} download className="kf-btn kf-btn--sm">
-                  <Download size={12} aria-hidden="true" />
-                  Export .osz
-                </a>
-              )}
+              <button
+                type="button" className="kf-btn kf-btn--sm kf-btn--ghost" data-testid="drawer-skin-trigger"
+                onClick={() => { setModsOpen(false); props.onOpenSkinModal?.(); }}
+              >
+                Skin · {activeSkinName}
+              </button>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {canUpgrade && (
+                  <button
+                    type="button" className="kf-btn kf-btn--sm" data-testid="ai-upgrade-btn"
+                    disabled={activeUpgrade?.status === 'running'} onClick={() => void handleAiUpgrade()}
+                  >
+                    <Sparkles size={12} aria-hidden="true" />
+                    {activeUpgrade?.status === 'running' ? `Upgrading ${activeUpgrade.progress}%` : 'AI Upgrade'}
+                  </button>
+                )}
+                {canExport && (
+                  <a href={getExportOszUrl(song.id)} download className="kf-btn kf-btn--sm">
+                    <Download size={12} aria-hidden="true" /> Export .osz
+                  </a>
+                )}
+              </div>
             </div>
+
+            {activeUpgrade && (
+              <div
+                className={activeUpgrade.status === 'error' ? 'kf-error' : 'kf-rate-head'}
+                role="status" aria-live="polite" data-testid="ai-upgrade-status"
+              >
+                <span>{activeUpgrade.message}</span>
+                {activeUpgrade.status !== 'error' && <span className="tabular">{activeUpgrade.progress}%</span>}
+              </div>
+            )}
           </div>
         )}
 
         <div className="kf-cmd-row">
-          <button
-            type="button"
-            className="kf-btn-primary kf-play-btn"
-            aria-label="PLAY (Enter)"
-            onClick={() => props.onPlay(false)}
-          >
+          <button type="button" className="kf-btn-primary kf-play-btn" aria-label="PLAY (Enter)" onClick={() => props.onPlay(false)}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-              <Play size={15} fill="currentColor" aria-hidden="true" />
-              PLAY
+              <Play size={15} fill="currentColor" aria-hidden="true" /> PLAY
             </span>
             <kbd className="kf-keycap kf-keycap--inv">ENTER</kbd>
           </button>
-
-          <button type="button" className="kf-btn kf-cmd-secondary" onClick={() => props.onPlay(true)}>
-            Watch Auto
-          </button>
-
+          <button type="button" className="kf-btn kf-cmd-secondary" onClick={() => props.onPlay(true)}>Watch Auto</button>
           <button
-            type="button"
-            className="kf-btn kf-cmd-secondary kf-mods-trigger"
-            data-testid="mods-drawer-toggle"
-            data-has-mods={hasCustomMods}
-            aria-expanded={modsOpen}
+            type="button" className="kf-btn kf-cmd-secondary kf-mods-trigger"
+            data-testid="mods-drawer-toggle" data-has-mods={hasCustomMods} aria-expanded={modsOpen}
             onClick={() => setModsOpen((o) => !o)}
           >
             <SlidersHorizontal size={14} strokeWidth={1.6} aria-hidden="true" />

@@ -50,7 +50,9 @@ export function formatCount(n: number): string {
 
 export function formatMapperLabel(source: SourceKind, engine?: string): string {
   if (engine) {
-    if (engine.toLowerCase().includes('mapperator')) return 'Mapperatorinator';
+    const lower = engine.toLowerCase();
+    if (lower.includes('mapperator')) return 'Mapperatorinator';
+    if (lower.includes('beatsync')) return 'BeatSync v2';
     return engine;
   }
   switch (source) {
@@ -149,4 +151,8 @@ export function keyCodeToLabel(code: string): string {
   if (code.startsWith('Digit')) return code.slice(5);
   if (code === 'Space') return 'SPC';
   return code.toUpperCase().slice(0, 4);
+}
+
+export function scrollSpeedToMs(speed: number): number {
+  return Math.round(760 / ((Math.max(1, speed) / 20) * 1.15));
 }

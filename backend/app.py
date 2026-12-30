@@ -7,13 +7,17 @@ import asyncio
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel
 
 from . import config
 from .audio_ingest import IngestError, safe_song_dir, validate_song_id
+from .chart_rater import rate_osu_chart
+from .custom_charts import save_custom_chart
 from .job_runner import run_generation_job
 from .jobs import create_job, stream_job_events
 from .library import export_osz_bytes, import_osz_bytes, list_library
 from .skin_forge import generate_skin_from_references, import_osk_bundle, list_skins
+from .upgrade_runner import run_upgrade_neural_job
 
 config.ensure_dirs()
 
@@ -148,6 +152,46 @@ def _parse_modes(raw_modes: str) -> list[str]:
             if "standard" not in out:
                 out.append("standard")
     return out or ["mania"]
+
+
+class RateChartBody(BaseModel):
+    osuText: str
+    durationMs: int | None = None
+
+
+class SaveCustomChartBody(BaseModel):
+    songId: str
+    version: str = "Custom 4K"
+    osuText: str
+
+
+@app.post("/api/charts/rate")
+def api_rate_chart(body: RateChartBody) -> dict:
+    return rate_osu_chart(body.osuText, duration_ms=body.durationMs).to_dict()
+
+
+@app.post("/api/charts/save-custom")
+def api_save_custom_chart(body: SaveCustomChartBody) -> dict:
+    try:
+        return save_custom_chart(body.songId, body.version, body.osuText)
+    except IngestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/library/{song_id}/upgrade-neural")
+async def api_upgrade_neural(song_id: str) -> dict:
+    try:
+        song_dir = safe_song_dir(song_id)
+    except IngestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not (song_dir / "audio.ogg").exists():
+        raise HTTPException(status_code=404, detail="Song audio not found")
+    job = create_job()
+    job.push("Queued", 0.02, "Queued for Mapperatorinator AI upgrade.", song_id=song_id)
+    asyncio.create_task(run_upgrade_neural_job(job.job_id, song_id))
+    return {"job_id": job.job_id, "status": "queued", "song_id": song_id}
 
 
 @app.post("/api/maps/generate")

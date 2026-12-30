@@ -1,27 +1,10 @@
 import type { ModFlags, ParsedBeatmap } from '../types/beatmap';
-import type {
-  GameResult,
-  GameSnapshot,
-  HitEvent,
-  JudgmentCounts,
-  JudgmentType,
-} from '../types/replay';
+import type { GameResult, GameSnapshot, HitEvent, JudgmentCounts, JudgmentType } from '../types/replay';
 import { ReplayRecorder } from './replayCodec';
+import { buildGameResult, buildGameSnapshot, emptyJudgments, hpDeltaForJudgment, seededShuffle } from './scoring';
 import {
-  buildGameResult,
-  buildGameSnapshot,
-  emptyJudgments,
-  hpDeltaForJudgment,
-  seededShuffle,
-} from './scoring';
-
-import {
-  DEFAULT_KEYBINDS,
-  judgeManiaOffset,
-  maniaWindowsForOd,
-  type ManiaCallbacks,
-  type ManiaNoteState,
-  type ManiaWindows,
+  DEFAULT_KEYBINDS, judgeManiaOffset, maniaWindowsForOd,
+  type ManiaCallbacks, type ManiaNoteState, type ManiaWindows,
 } from './maniaWindows';
 
 export { DEFAULT_KEYBINDS, judgeManiaOffset, maniaWindowsForOd };
@@ -41,6 +24,7 @@ export class ManiaEngine {
   private recentPresses: number[] = [];
   private lanePressed: [boolean, boolean, boolean, boolean] = [false, false, false, false];
   private lanePressCounts: [number, number, number, number] = [0, 0, 0, 0];
+  private autoReleaseAt: [number, number, number, number] = [-1, -1, -1, -1];
   private holdingByLane: [ManiaNoteState | null, ManiaNoteState | null, ManiaNoteState | null, ManiaNoteState | null] = [null, null, null, null];
   private combo = 0;
   private maxCombo = 0;
@@ -189,11 +173,24 @@ export class ManiaEngine {
   }
 
   private runAutoPlay(nowMs: number): void {
+    for (let lane = 0; lane < 4; lane++) {
+      if (this.autoReleaseAt[lane] >= 0 && nowMs >= this.autoReleaseAt[lane]) {
+        if (!this.holdingByLane[lane]) this.lanePressed[lane] = false;
+        this.autoReleaseAt[lane] = -1;
+      }
+    }
     for (const ns of this.notes) {
       if (ns.state === 'pending' && nowMs >= ns.note.timeMs) {
-        this.handleLaneDown(ns.note.lane, ns.note.timeMs, true);
+        const lane = ns.note.lane;
+        if (this.lanePressed[lane] && !this.holdingByLane[lane]) {
+          this.lanePressed[lane] = false;
+          this.autoReleaseAt[lane] = -1;
+        }
+        this.handleLaneDown(lane, ns.note.timeMs, true);
         if (ns.note.endTimeMs === null || ns.note.endTimeMs <= ns.note.timeMs) {
-          this.lanePressed[ns.note.lane] = false;
+          this.autoReleaseAt[lane] = nowMs + 55;
+        } else {
+          this.autoReleaseAt[lane] = -1;
         }
       }
       if (ns.state === 'holding' && ns.note.endTimeMs !== null && nowMs >= ns.note.endTimeMs) {

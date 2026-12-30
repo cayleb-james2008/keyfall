@@ -1,8 +1,9 @@
 import type { Graphics, Sprite } from 'pixi.js';
 import type { ManiaNote, TimingPoint } from '../types/beatmap';
-import type { GameSnapshot } from '../types/replay';
+import type { GameSnapshot, JudgmentType } from '../types/replay';
 import type { SkinConfig } from '../types/skin';
-import { clamp, hexToNumber, KF_HIGHWAY, KF_INK } from './colorUtils';
+import { clamp, hexToNumber, JUDGMENT_COLORS, KF_CYAN, KF_HIGHWAY, KF_INK, KF_VERMILION } from './colorUtils';
+import { KF_GOLD } from './liveIncrementalFx';
 import type { ParticleSystem } from './particleSystem';
 import type { SkinTexturePack } from './skinTextures';
 
@@ -23,6 +24,8 @@ export interface ManiaRenderFrame {
   notes: readonly ManiaNote[];
   activeNoteIds?: ReadonlySet<number>;
   heldNoteIds?: ReadonlySet<number>;
+  goldNoteIds?: ReadonlySet<number>;
+  feverIntensity?: number;
   snapshot: GameSnapshot;
   scrollPosFn: (timeMs: number) => number;
   dtSeconds: number;
@@ -37,6 +40,7 @@ export interface ManiaNoteDrawCtx {
   notes: readonly ManiaNote[];
   activeNoteIds?: ReadonlySet<number>;
   heldNoteIds?: ReadonlySet<number>;
+  goldNoteIds?: ReadonlySet<number>;
   notesPool: Sprite[];
   bodyPool: Sprite[];
   capPool: Sprite[];
@@ -56,47 +60,44 @@ export interface ManiaNoteDrawCtx {
   scrollPosFn: (timeMs: number) => number;
   hidden: boolean;
   reduceMotion: boolean;
+  heldLanesOut?: [boolean, boolean, boolean, boolean];
 }
 
 export function drawManiaHighwayFrame(
-  g: Graphics,
-  stageX: number,
-  stageW: number,
-  laneW: number,
-  height: number,
-  receptorY: number,
-  pulse: number,
+  g: Graphics, stageX: number, stageW: number, laneW: number,
+  height: number, receptorY: number, pulse: number, feverIntensity = 0,
 ): void {
   g.clear();
-  const x0 = stageX;
-  const x1 = x0 + stageW;
+  const x0 = stageX, x1 = x0 + stageW, fever = clamp(feverIntensity, 0, 1);
 
-  // Clean obsidian #07070A highway surface.
   g.rect(x0, 0, stageW, height).fill({ color: KF_HIGHWAY, alpha: 0.94 });
-
-  // Faint inner column guides.
   for (let i = 1; i < 4; i++) {
     const lx = x0 + i * laneW + 0.5;
     g.moveTo(lx, 0).lineTo(lx, height).stroke({ width: 1, color: KF_INK, alpha: 0.06 });
   }
 
-  // Crisp subtle horizontal strike-line across the receptor plane.
   const ry = Math.round(receptorY) + 0.5;
-  g.moveTo(x0 + 1, ry).lineTo(x1 - 1, ry).stroke({ width: 1, color: KF_INK, alpha: 0.24 });
+  g.moveTo(x0 + 1, ry).lineTo(x1 - 1, ry).stroke({
+    width: 1, color: fever > 0.05 ? KF_GOLD : KF_INK, alpha: fever > 0.05 ? 0.34 + fever * 0.3 : 0.24,
+  });
 
-  // Subtle 1px warm-stone side rails (rgba(244,242,237,0.16) idle, gently breathing with bass).
-  const railAlpha = clamp(0.16 + pulse * 0.14, 0.16, 0.32);
-  g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
-  g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
+  if (fever > 0.05) {
+    const glowCol = fever > 0.65 ? KF_GOLD : KF_VERMILION;
+    const glowA = clamp(0.18 + fever * 0.28 + pulse * 0.1, 0.18, 0.56);
+    g.moveTo(x0 - 1, 0).lineTo(x0 - 1, height).stroke({ width: 4, color: KF_VERMILION, alpha: glowA * 0.55 });
+    g.moveTo(x1 + 1, 0).lineTo(x1 + 1, height).stroke({ width: 4, color: KF_VERMILION, alpha: glowA * 0.55 });
+    const railA = clamp(0.38 + fever * 0.5, 0.38, 0.9);
+    g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1.5, color: glowCol, alpha: railA });
+    g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1.5, color: glowCol, alpha: railA });
+  } else {
+    const railAlpha = clamp(0.16 + pulse * 0.14, 0.16, 0.32);
+    g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
+    g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
+  }
 }
 
 export function drawManiaLaneCover(
-  g: Graphics,
-  stageX: number,
-  stageW: number,
-  height: number,
-  laneCoverPct: number,
-  upscroll: boolean,
+  g: Graphics, stageX: number, stageW: number, height: number, laneCoverPct: number, upscroll: boolean,
 ): void {
   g.clear();
   if (laneCoverPct <= 0) return;
@@ -112,15 +113,14 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
   for (let i = 0; i < notesPool.length; i++) notesPool[i].visible = false;
   for (let i = 0; i < bodyPool.length; i++) bodyPool[i].visible = false;
   for (let i = 0; i < capPool.length; i++) capPool[i].visible = false;
+  if (ctx.heldLanesOut) { ctx.heldLanesOut[0] = ctx.heldLanesOut[1] = ctx.heldLanesOut[2] = ctx.heldLanesOut[3] = false; }
 
   const maxAllowedW = Math.round(laneW * 0.86);
   const maxNoteW = Math.min(maxAllowedW, Math.round(laneW * (skin.shape === 'bar' ? 0.86 : 0.78)));
   const noteH = skin.shape === 'bar' ? Math.max(16, Math.round(laneW * 0.3 * skin.noteHeightRatio)) : maxNoteW;
   const pastLimitPx = recH * 0.55;
 
-  let nIdx = 0;
-  let bIdx = 0;
-  let cIdx = 0;
+  let nIdx = 0, bIdx = 0, cIdx = 0;
   for (let i = 0; i < ctx.notes.length; i++) {
     const note = ctx.notes[i];
     if (ctx.activeNoteIds && !ctx.activeNoteIds.has(note.id)) continue;
@@ -134,9 +134,11 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
     const tailY = receptorY + dir * tailDelta;
     const hiddenAlpha = ctx.hidden ? clamp(1 - Math.max(0, 120 - headDelta) / 90, 0, 1) : 1;
     const isHeld = ctx.heldNoteIds?.has(note.id) ?? false;
+    const isGold = ctx.goldNoteIds?.has(note.id) ?? false;
     const isLn = note.endTimeMs !== null && note.endTimeMs > note.timeMs;
 
     if (isLn && bIdx < bodyPool.length && cIdx < capPool.length) {
+      if (isHeld && ctx.heldLanesOut) ctx.heldLanesOut[lane] = true;
       const clampedHeadY = isHeld ? receptorY : clamp(headY, clipMinY, clipMaxY);
       const clampedTailY = clamp(tailY, clipMinY, clipMaxY);
       const bodyLen = Math.abs(clampedTailY - clampedHeadY);
@@ -144,23 +146,25 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
       if (bodyLen > 1 && tailFade > 0.02) {
         const body = bodyPool[bIdx++];
         body.texture = ctx.textures.lnBodies[lane];
-        body.width = Math.round(laneW * 0.62);
+        body.width = Math.round(laneW * (isHeld ? 0.68 : 0.62));
         body.height = bodyLen;
         body.position.set(cx, (clampedHeadY + clampedTailY) / 2);
-        body.alpha = hiddenAlpha * tailFade * 0.94;
+        body.tint = isGold ? KF_GOLD : isHeld ? 0xffffff : 0xdce2ec;
+        body.alpha = hiddenAlpha * tailFade * (isHeld || isGold ? 1.0 : 0.88);
         body.visible = true;
       }
       if (tailY >= clipMinY - noteH && tailY <= clipMaxY + noteH && tailFade > 0.02) {
         const cap = capPool[cIdx++];
         cap.texture = ctx.textures.lnCaps[lane];
-        cap.width = Math.round(laneW * 0.78);
+        cap.width = Math.round(laneW * (isHeld ? 0.82 : 0.78));
         cap.height = Math.max(10, Math.round(noteH * 0.68));
         cap.position.set(cx, tailY);
+        cap.tint = isGold ? KF_GOLD : 0xffffff;
         cap.alpha = hiddenAlpha * tailFade;
         cap.visible = true;
       }
-      if (isHeld && !ctx.reduceMotion && Math.random() < 0.35) {
-        ctx.particles.spawnHoldFlame(cx, receptorY, hexToNumber(skin.colors.lanes[lane]));
+      if (isHeld && !ctx.reduceMotion && Math.random() < 0.48) {
+        ctx.particles.spawnHoldFlame(cx, receptorY, isGold ? KF_GOLD : hexToNumber(skin.colors.lanes[lane]));
       }
     }
 
@@ -169,7 +173,7 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
       const sp = notesPool[nIdx++];
       const isCustom = Boolean(skin.assets.noteSprites?.[lane]);
       sp.texture = ctx.textures.notes[lane];
-      sp.tint = isCustom ? hexToNumber(skin.colors.lanes[lane]) : 0xffffff;
+      sp.tint = isGold ? KF_GOLD : isCustom ? hexToNumber(skin.colors.lanes[lane]) : 0xffffff;
       if (isCustom) {
         const fit = Math.min(maxNoteW / Math.max(1, sp.texture.width), noteH / Math.max(1, sp.texture.height));
         sp.width = Math.min(maxAllowedW, Math.round(sp.texture.width * fit));
@@ -182,5 +186,25 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
       sp.alpha = hiddenAlpha * headFade;
       sp.visible = true;
     }
+  }
+}
+
+export function emitManiaHitParticles(
+  particles: ParticleSystem, cx: number, receptorY: number, laneW: number,
+  laneCol: number, judgment: JudgmentType, isHoldTail: boolean,
+): void {
+  if (judgment === 'MISS') return;
+  if (judgment === 'MAX') {
+    particles.spawnDualRing(cx, receptorY, KF_CYAN, laneW * (isHoldTail ? 0.27 : 0.31));
+    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 11 : 14, isHoldTail ? 0.96 : 1.12, true);
+  } else if (judgment === '300') {
+    particles.spawnRing(cx, receptorY, laneCol, laneW * 0.27);
+    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 8 : 10, 0.9, false);
+  } else if (judgment === '200') {
+    particles.spawnBurst(cx, receptorY, JUDGMENT_COLORS['200'], 6, 0.72, false);
+  } else if (judgment === '100') {
+    particles.spawnBurst(cx, receptorY, JUDGMENT_COLORS['100'], 4, 0.56, false);
+  } else {
+    particles.spawnBurst(cx, receptorY, JUDGMENT_COLORS['50'], 3, 0.44, false);
   }
 }

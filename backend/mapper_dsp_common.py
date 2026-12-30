@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import librosa
 import numpy as np
@@ -15,6 +16,43 @@ class GeneratedMap:
     osu_text: str
     engine: str
     notes_count: int
+
+
+@dataclass
+class AudioFeatures:
+    """Precomputed HPSS, onset, and spectral-band envelopes reused across diffs."""
+
+    fps: float
+    p_env: np.ndarray
+    h_env: np.ndarray
+    low_e: np.ndarray
+    mid_e: np.ndarray
+    high_e: np.ndarray
+    n_frames: int
+
+
+def _norm_env(arr: np.ndarray) -> np.ndarray:
+    peak = float(np.max(arr)) if arr.size else 1.0
+    return (arr / (peak or 1.0)).astype(np.float32)
+
+
+def compute_audio_features(audio_path: Path, sr: int = 22050, hop: int = 512) -> AudioFeatures:
+    """Compute HPSS + onset + band envelopes once per track for fast multi-diff mapping."""
+    y, sr_loaded = librosa.load(str(audio_path), sr=sr, mono=True)
+    y_harm, y_perc = librosa.effects.hpss(y, margin=(1.0, 2.0))
+    p_env = _norm_env(librosa.onset.onset_strength(y=y_perc, sr=sr_loaded, hop_length=hop))
+    h_env = _norm_env(librosa.onset.onset_strength(y=y_harm, sr=sr_loaded, hop_length=hop))
+    low_e, mid_e, high_e = band_envelopes(y, sr_loaded, hop=hop)
+    n_frames = min(len(p_env), len(h_env), len(low_e), len(mid_e), len(high_e))
+    return AudioFeatures(
+        fps=sr_loaded / float(hop),
+        p_env=p_env,
+        h_env=h_env,
+        low_e=low_e,
+        mid_e=mid_e,
+        high_e=high_e,
+        n_frames=n_frames,
+    )
 
 
 def band_envelopes(y: np.ndarray, sr: int, hop: int = 512) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
