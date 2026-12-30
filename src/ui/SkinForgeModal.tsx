@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import type { HitsoundPackId, NoteShape, SkinConfig } from '../types/skin';
+import type { HitsoundPackId, KeyStyle, NoteShape, SkinConfig, StageLayoutStyle } from '../types/skin';
 import { SkinPreviewCanvas } from './SkinPreviewCanvas';
 import { PACK_LABELS, SkinLibraryGrid } from './SkinLibraryGrid';
 import { importOskFile } from '../api/client';
@@ -19,10 +19,25 @@ interface SkinForgeModalProps {
 type SkinTab = 'library' | 'builder';
 
 const SHAPES: ReadonlyArray<{ id: NoteShape; short: string; label: string }> = [
-  { id: 'bar', short: 'Bar', label: 'Bar' },
-  { id: 'orb', short: 'Orb', label: 'Orb' },
-  { id: 'arrow', short: 'Arr', label: 'Arrow' },
-  { id: 'diamond', short: 'Dia', label: 'Diamond' },
+  { id: 'diamond', short: 'Diamond', label: 'Diamond' },
+  { id: 'orb', short: 'Circle', label: 'Circle' },
+];
+
+const KEY_STYLES: ReadonlyArray<{ id: KeyStyle; label: string }> = [
+  { id: 'faceted-gem', label: 'Faceted Gem' },
+  { id: 'chevron-kite', label: 'Chevron Kite' },
+  { id: 'hollow-prism', label: 'Hollow Prism' },
+  { id: 'glass-orb', label: 'Glass Orb' },
+  { id: 'vinyl-disc', label: 'Vinyl Disc' },
+  { id: 'neon-ring', label: 'Neon Ring' },
+];
+
+const LAYOUT_STYLES: ReadonlyArray<{ id: StageLayoutStyle; label: string }> = [
+  { id: 'monolith-center', label: 'Monolith Center' },
+  { id: 'arcade-cab', label: 'Arcade Cab' },
+  { id: 'minimal-glass', label: 'Minimal Glass' },
+  { id: 'split-deck', label: 'Split Deck' },
+  { id: 'cinema-widescreen', label: 'Cinema Wide' },
 ];
 
 const PACKS: ReadonlyArray<HitsoundPackId> = ['soft-thock', 'crisp-click', 'mech-switch', 'arcade-synth', 'taiko-wood'];
@@ -40,7 +55,9 @@ export function SkinForgeModal({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [tab, setTab] = useState<SkinTab>('library');
   const [name, setName] = useState('Custom Reference Skin');
-  const [shape, setShape] = useState<NoteShape>('bar');
+  const [shape, setShape] = useState<NoteShape>('diamond');
+  const [keyStyle, setKeyStyle] = useState<KeyStyle>('faceted-gem');
+  const [layoutStyle, setLayoutStyle] = useState<StageLayoutStyle>('monolith-center');
   const [pack, setPack] = useState<HitsoundPackId>('soft-thock');
   const [draftSkin, setDraftSkin] = useState<SkinConfig | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -66,7 +83,9 @@ export function SkinForgeModal({
     setDraftSkin(null);
     setError(null);
     onSelectSkin(skin.id);
-    setShape(skin.shape);
+    setShape(skin.shape === 'orb' ? 'orb' : 'diamond');
+    if (skin.keyStyle) setKeyStyle(skin.keyStyle);
+    if (skin.layoutStyle) setLayoutStyle(skin.layoutStyle);
     setPack(skin.hitsoundPack);
   };
 
@@ -111,7 +130,9 @@ export function SkinForgeModal({
 
   const applyDraft = () => {
     if (!draftSkin) return;
-    const finalized: SkinConfig = { ...draftSkin, name: name.trim() || draftSkin.name, shape, hitsoundPack: pack };
+    const finalized: SkinConfig = {
+      ...draftSkin, name: name.trim() || draftSkin.name, shape, keyStyle, layoutStyle, hitsoundPack: pack,
+    };
     onAddSkin(finalized);
     onSelectSkin(finalized.id);
     setDraftSkin(null);
@@ -200,6 +221,20 @@ export function SkinForgeModal({
                       ))}
                     </div>
                   </div>
+
+                  <label className="kf-field">
+                    <span className="kf-field-label">Key Style</span>
+                    <select className="kf-select" value={keyStyle} onChange={(e) => setKeyStyle(e.target.value as KeyStyle)}>
+                      {KEY_STYLES.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                    </select>
+                  </label>
+
+                  <label className="kf-field">
+                    <span className="kf-field-label">Stage Layout</span>
+                    <select className="kf-select" value={layoutStyle} onChange={(e) => setLayoutStyle(e.target.value as StageLayoutStyle)}>
+                      {LAYOUT_STYLES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </label>
 
                   <label className="kf-field">
                     <span className="kf-field-label">Hitsound Pack</span>

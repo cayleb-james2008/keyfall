@@ -18,10 +18,11 @@ from .jobs import create_job, stream_job_events
 from .library import export_osz_bytes, import_osz_bytes, list_library
 from .skin_forge import generate_skin_from_references, import_osk_bundle, list_skins
 from .upgrade_runner import run_upgrade_neural_job
+from .video_routes import video_router
 
 config.ensure_dirs()
-
 app = FastAPI(title="Keyfall AI Backend", version="0.1.0")
+app.include_router(video_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -204,6 +205,7 @@ async def api_generate_map(
     difficulties: str = Form(default="Normal,Hard,Expert"),
     engine: str = Form(default="neural"),
     style: str = Form(default="balanced"),
+    video_url: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
 ) -> dict:
     raw_modes = modes if modes is not None and modes.strip() else (mode or "mania,standard")
@@ -231,16 +233,8 @@ async def api_generate_map(
     job.push("Queued", 0.02, "Job queued.")
     asyncio.create_task(
         run_generation_job(
-            job.job_id,
-            url,
-            upload_name,
-            upload_bytes,
-            title,
-            artist,
-            mode_list,
-            diff_list,
-            engine_choice,
-            style.strip().lower(),
+            job.job_id, url, upload_name, upload_bytes, title, artist,
+            mode_list, diff_list, engine_choice, style.strip().lower(), video_url,
         )
     )
     return {"job_id": job.job_id, "status": "queued"}

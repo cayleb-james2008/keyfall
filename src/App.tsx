@@ -177,7 +177,7 @@ export function App() {
     session: phase === 'playing' || phase === 'paused' ? session : null,
     skin: effectivePlaySkin, keybinds: store.keybinds, stdKeybinds: store.stdKeybinds,
     scrollSpeed: store.scrollSpeed, upscroll: store.upscroll, laneCoverPct: store.laneCoverPct,
-    bgDimPct: store.bgDimPct, audioOffsetMs: store.audioOffsetMs, masterVolume: store.masterVolume,
+    bgDimPct: store.bgDimPct, visualMode: store.visualMode, audioOffsetMs: store.audioOffsetMs, masterVolume: store.masterVolume,
     musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume, reduceMotion: store.reduceMotion,
     paused: phase === 'paused', audioEngine,
     gameplayModifiers: store.circuitEnabled ? gameplayModifiers : undefined,
@@ -220,7 +220,7 @@ export function App() {
     keybinds: store.keybinds, stdKeybinds: store.stdKeybinds, scrollSpeed: store.scrollSpeed, downscroll: !store.upscroll,
     laneCoverPct: store.laneCoverPct, bgDimPct: store.bgDimPct, audioOffsetMs: store.audioOffsetMs,
     masterVolume: store.masterVolume, musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume, reduceMotion: store.reduceMotion,
-    circuitEnabled: store.circuitEnabled, useMapSkins: store.useMapSkins,
+    circuitEnabled: store.circuitEnabled, useMapSkins: store.useMapSkins, visualMode: store.visualMode,
   };
   const extractSkin = useCallback((file: File, name: string, shape: NoteShape, hitsoundPack: HitsoundPackId) =>
     buildCustomSkinFromReference({ inputs: [file], name, shape, hitsoundPack }), []);
@@ -266,7 +266,9 @@ export function App() {
       )}
       {(phase === 'playing' || phase === 'paused') && session && (
         <GameplayView
-          snapshot={controller.snapshot} liveHud={controller.liveHud} rivalBoss={store.circuitEnabled ? circuit.rivalBoss : null} circuitEnabled={store.circuitEnabled}
+          snapshot={controller.snapshot} liveHud={controller.liveHud} hudDomRefs={controller.hudDomRefs}
+          videoUrl={session.song.videoUrl} visualMode={store.visualMode}
+          rivalBoss={store.circuitEnabled ? circuit.rivalBoss : null} circuitEnabled={store.circuitEnabled}
           reduceMotion={store.reduceMotion} songTitle={session.song.title} difficultyName={session.diffName}
           offsetToast={offsetToast} paused={phase === 'paused'} stdKeyLabels={stdKeyLabels}
           resumeCountdown={controller.resumeCountdown} canvasHostRef={controller.hostRef}

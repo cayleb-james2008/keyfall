@@ -64,6 +64,20 @@ def load_song_meta(song_dir: Path) -> dict | None:
         return None
 
 
+_COVER_THEMES = frozenset({"cover-halo", "cover-mirror", "cover-pulse"})
+
+
+def _needs_visual_upgrade(meta: dict) -> bool:
+    visuals = meta.get("visuals")
+    if not isinstance(visuals, dict) or visuals.get("theme") not in _COVER_THEMES:
+        return True
+    for d in meta.get("difficulties") or []:
+        skin = d.get("mapSkin")
+        if not isinstance(skin, dict) or skin.get("version") != 3:
+            return True
+    return False
+
+
 def list_library(base_dir: Path | None = None) -> list[dict]:
     root = (base_dir or config.DATA_DIR).resolve()
     if not root.exists():
@@ -73,14 +87,33 @@ def list_library(base_dir: Path | None = None) -> list[dict]:
         if not entry.is_dir():
             continue
         meta = load_song_meta(entry)
-        if meta and (entry / "audio.ogg").exists() and meta.get("difficulties"):
-            if not meta.get("visuals") or any("mapSkin" not in d for d in meta["difficulties"]):
-                try:
-                    from .map_visuals import enrich_song_meta
-                    meta = enrich_song_meta(entry, meta)
-                except Exception:
-                    pass
-            songs.append(meta)
+        if not (meta and (entry / "audio.ogg").exists() and meta.get("difficulties")):
+            continue
+        dirty = False
+        if meta.get("ergonomicV1") is not True:
+            try:
+                from .chart_ergonomics import backup_and_polish_song
+                polished = backup_and_polish_song(entry, meta)
+                if polished is not None:
+                    polished["difficulties"] = sort_and_relabel_difficulties(entry, polished["difficulties"])
+                    meta = polished
+                    dirty = True
+            except Exception:
+                pass
+        if _needs_visual_upgrade(meta):
+            try:
+                from .map_visuals import enrich_song_meta
+                meta = enrich_song_meta(entry, meta)
+                dirty = False
+            except Exception:
+                pass
+        expected_video = f"/api/library/{meta.get('id') or entry.name}/video"
+        if (entry / "video.mp4").exists() and meta.get("videoUrl") != expected_video:
+            meta["videoUrl"] = expected_video
+            dirty = True
+        if dirty:
+            save_song_meta(entry, meta)
+        songs.append(meta)
     return songs
 
 

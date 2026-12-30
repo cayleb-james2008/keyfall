@@ -8,6 +8,7 @@ const SPARK_SLOTS = 15;
 
 export class KeyOverlay {
   public readonly container = new Container();
+  private readonly bgGfx = new Graphics();
   private readonly boxes: Graphics[] = [];
   private readonly labels: Text[] = [];
   private readonly counts: Text[] = [];
@@ -16,11 +17,15 @@ export class KeyOverlay {
   private readonly sparkGfx = new Graphics();
 
   private readonly sparkHistory = new Float32Array(SPARK_SLOTS);
+  private readonly prevPressed = [false, false, false, false];
+  private boxesDirty = true;
+  private sparkDirty = true;
   private sparkAccum = 0;
   private x = 0;
   private startY = 0;
 
   constructor(keyLabels: readonly [string, string, string, string]) {
+    this.container.addChild(this.bgGfx);
     for (let i = 0; i < 4; i++) {
       const box = new Graphics();
       const lbl = new Text({
@@ -92,6 +97,15 @@ export class KeyOverlay {
     const footerY = this.startY + 4 * (KEYCAP_SIZE + KEYCAP_GAP) + 5;
     this.kpsValue.position.set(cx, footerY);
     this.kpsUnit.position.set(cx, footerY + 16);
+
+    const pad = 8;
+    this.bgGfx.clear();
+    this.bgGfx
+      .roundRect(this.x - pad, this.startY - pad, KEYCAP_SIZE + pad * 2, totalH + pad * 2 + 2, 8)
+      .fill({ color: 0x050507, alpha: 0.84 })
+      .stroke({ width: 1, color: KF_INK, alpha: 0.14 });
+    this.boxesDirty = true;
+    this.sparkDirty = true;
   }
 
   update(
@@ -104,46 +118,42 @@ export class KeyOverlay {
   ): void {
     for (let i = 0; i < 4; i++) {
       const isDown = pressed[i];
-      const laneCol = hexToNumber(laneHexes[i], KF_CYAN);
-      const oy = this.startY + i * (KEYCAP_SIZE + KEYCAP_GAP);
-      const box = this.boxes[i];
-      box.clear();
-
-      if (isDown) {
-        // Tactile crisp keypress flash on 4px-radius hardware keycap.
-        box
-          .roundRect(this.x, oy + 1, KEYCAP_SIZE, KEYCAP_SIZE - 1, KEYCAP_RADIUS)
-          .fill({ color: laneCol, alpha: 0.95 })
-          .stroke({ width: 1.5, color: KF_INK, alpha: 0.96 });
-        this.labels[i].style.fill = '#050507';
-        this.counts[i].style.fill = '#07070A';
-      } else {
-        // Matte hardware keycap housing with subtle bevel highlight & recessed foot.
-        box
-          .roundRect(this.x, oy, KEYCAP_SIZE, KEYCAP_SIZE, KEYCAP_RADIUS)
-          .fill({ color: KF_SURFACE, alpha: 0.9 })
-          .stroke({ width: 1, color: borderColor || 0x2a2a32, alpha: 0.85 });
-        box
-          .roundRect(this.x + 1, oy + 1, KEYCAP_SIZE - 2, KEYCAP_SIZE - 2, KEYCAP_RADIUS - 1)
-          .stroke({ width: 1, color: KF_INK, alpha: 0.08 });
-        box.moveTo(this.x + 5, oy + KEYCAP_SIZE - 2).lineTo(this.x + KEYCAP_SIZE - 5, oy + KEYCAP_SIZE - 2)
-          .stroke({ width: 1.5, color: 0x050507, alpha: 0.65 });
-        this.labels[i].style.fill = '#F4F2ED';
-        this.counts[i].style.fill = '#9A9893';
+      if (this.boxesDirty || isDown !== this.prevPressed[i]) {
+        this.prevPressed[i] = isDown;
+        const laneCol = hexToNumber(laneHexes[i], KF_CYAN);
+        const oy = this.startY + i * (KEYCAP_SIZE + KEYCAP_GAP);
+        const box = this.boxes[i];
+        box.clear();
+        if (isDown) {
+          box.roundRect(this.x, oy + 1, KEYCAP_SIZE, KEYCAP_SIZE - 1, KEYCAP_RADIUS)
+            .fill({ color: laneCol, alpha: 0.95 }).stroke({ width: 1.5, color: KF_INK, alpha: 0.96 });
+          this.labels[i].style.fill = '#050507';
+          this.counts[i].style.fill = '#07070A';
+        } else {
+          box.roundRect(this.x, oy, KEYCAP_SIZE, KEYCAP_SIZE, KEYCAP_RADIUS)
+            .fill({ color: KF_SURFACE, alpha: 0.94 }).stroke({ width: 1, color: borderColor || 0x2a2a32, alpha: 0.85 });
+          box.roundRect(this.x + 1, oy + 1, KEYCAP_SIZE - 2, KEYCAP_SIZE - 2, KEYCAP_RADIUS - 1)
+            .stroke({ width: 1, color: KF_INK, alpha: 0.08 });
+          box.moveTo(this.x + 5, oy + KEYCAP_SIZE - 2).lineTo(this.x + KEYCAP_SIZE - 5, oy + KEYCAP_SIZE - 2)
+            .stroke({ width: 1.5, color: 0x050507, alpha: 0.65 });
+          this.labels[i].style.fill = '#F4F2ED';
+          this.counts[i].style.fill = '#9A9893';
+        }
       }
       this.counts[i].text = String(pressCounts[i]);
     }
-
+    this.boxesDirty = false;
     this.kpsValue.text = kps.toFixed(1);
 
     this.sparkAccum += dtSeconds;
     if (this.sparkAccum >= 0.09) {
       this.sparkAccum = 0;
-      for (let i = 0; i < SPARK_SLOTS - 1; i++) {
-        this.sparkHistory[i] = this.sparkHistory[i + 1];
-      }
+      for (let i = 0; i < SPARK_SLOTS - 1; i++) this.sparkHistory[i] = this.sparkHistory[i + 1];
       this.sparkHistory[SPARK_SLOTS - 1] = clamp(kps / 16, 0, 1);
+      this.sparkDirty = true;
     }
+    if (!this.sparkDirty) return;
+    this.sparkDirty = false;
 
     const barTop = this.startY + 4 * (KEYCAP_SIZE + KEYCAP_GAP) + 33;
     const barH = 20;

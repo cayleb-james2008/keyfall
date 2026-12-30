@@ -1,5 +1,6 @@
 import { Assets, Texture } from 'pixi.js';
 import type { SkinConfig } from '../types/skin';
+import { defaultKeyStyleForShape } from './keyStylePainters';
 import { paintNoteShape } from './proceduralPainters';
 import {
   buildCircleTexture,
@@ -40,12 +41,14 @@ export function createSkinTexturePack(skin: SkinConfig, dpr = window.devicePixel
     owned.push(t);
     return t;
   };
+  const keyStyle = skin.keyStyle ?? defaultKeyStyleForShape(skin.shape);
+  const lnStyle = skin.lnStyle ?? 'beam';
 
   const notes = [0, 1, 2, 3].map((i) =>
-    track(Texture.from(paintNoteShape(skin.shape, skin.colors.lanes[i], skin.colors.laneAccents[i], i, scale))),
+    track(Texture.from(paintNoteShape(skin.shape, skin.colors.lanes[i], skin.colors.laneAccents[i], i, scale, keyStyle))),
   ) as [Texture, Texture, Texture, Texture];
   const lnBodies = [0, 1, 2, 3].map((i) =>
-    track(buildLnBodyTexture(skin.colors.lanes[i], skin.colors.laneAccents[i], scale)),
+    track(buildLnBodyTexture(skin.colors.lanes[i], skin.colors.laneAccents[i], scale, lnStyle)),
   ) as [Texture, Texture, Texture, Texture];
   const lnCaps = [0, 1, 2, 3].map((i) =>
     track(buildLnCapTexture(skin.colors.lanes[i], skin.colors.laneAccents[i], scale)),
@@ -57,8 +60,8 @@ export function createSkinTexturePack(skin: SkinConfig, dpr = window.devicePixel
     notes,
     lnBodies,
     lnCaps,
-    receptor: track(buildReceptorTexture(skin.shape === 'bar', skin.colors.receptorRim, false, scale)),
-    receptorActive: track(buildReceptorTexture(skin.shape === 'bar', skin.colors.receptorActive, true, scale)),
+    receptor: track(buildReceptorTexture(keyStyle, skin.colors.receptorRim, false, scale)),
+    receptorActive: track(buildReceptorTexture(keyStyle, skin.colors.receptorActive, true, scale)),
     keyBeam: track(buildKeyBeamTexture(scale)),
     hitCircleCore: track(buildCircleTexture('core', scale)),
     hitCircle: track(buildCircleTexture('fill', scale)),

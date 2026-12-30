@@ -1,23 +1,51 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import type { SongVisualSpec } from '../types/beatmap';
 import { clamp, hexToNumber, KF_CYAN, KF_INK, KF_VERMILION } from './colorUtils';
+import { makeCanvas } from './proceduralPainters';
 
-interface Mote { x: number; y: number; vx: number; vy: number; r: number; a: number; phase: number; }
-interface Shard { x: number; y: number; size: number; rot: number; vRot: number; driftX: number; driftY: number; sides: number; accent: boolean; }
+const RADIAL_BARS = 48;
+const CURTAIN_BARS = 24;
+const RING_COUNT = 3;
 
-const MOTE_COUNT = 26;
-const SHARD_COUNT = 14;
+function buildRadialHaloTexture(): Texture {
+  const [c, ctx] = makeCanvas(256, 256);
+  const g = ctx.createRadialGradient(128, 128, 22, 128, 128, 124);
+  g.addColorStop(0, 'rgba(255,255,255,0.45)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.16)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  return Texture.from(c);
+}
+
+function buildRingTexture(): Texture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.beginPath();
+  ctx.arc(128, 128, 114, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  return Texture.from(c);
+}
 
 /**
- * Zero-GC per-song audio-reactive visual stage rendered strictly behind the dim scrim / playfield.
- * Supports four refined themes derived from each song's real album cover & dynamics.
+ * Zero-GC sprite-pooled real-FFT glowing album cover visualizer.
+ * Supports: cover-halo (48-bar radial FFT ring), cover-mirror (stereo curtains), cover-pulse (bloom + rings).
  */
 export class SongVisualsLayer {
   public readonly container = new Container();
-  private readonly gfx = new Graphics();
+  private readonly haloTex: Texture;
+  private readonly ringTex: Texture;
+  private readonly haloSprite: Sprite;
+  private readonly radialBars: Sprite[] = [];
+  private readonly leftBars: Sprite[] = [];
+  private readonly rightBars: Sprite[] = [];
+  private readonly rings: Sprite[] = [];
+  private readonly smoothedBins = new Float32Array(RADIAL_BARS);
+
   private spec: SongVisualSpec = {
-    theme: 'horizon-pulse', primary: '#38BDF8', secondary: '#F4F2ED', accent: '#FF3D2E',
-    bgTint: '#050507', bloom: 0.45, bpm: 120,
+    theme: 'cover-halo', primary: '#38BDF8', secondary: '#F4F2ED', accent: '#FF3D2E',
+    bgTint: '#050507', bloom: 0.62, bpm: 120,
   };
   private primaryCol = KF_CYAN;
   private secondaryCol = KF_INK;
@@ -25,29 +53,45 @@ export class SongVisualsLayer {
   private width = 1280;
   private height = 720;
   private reduceMotion = false;
+  private videoMode = false;
   private smoothBass = 0;
   private smoothMid = 0;
-
-  private readonly motes: Mote[] = [];
-  private readonly shards: Shard[] = [];
+  private smoothHigh = 0;
 
   constructor() {
     this.container.eventMode = 'none';
-    this.container.addChild(this.gfx);
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      this.motes.push({
-        x: Math.random(), y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.015, vy: -0.008 - Math.random() * 0.018,
-        r: 1.2 + Math.random() * 2.4, a: 0.14 + Math.random() * 0.28, phase: Math.random() * Math.PI * 2,
-      });
+    this.haloTex = buildRadialHaloTexture();
+    this.ringTex = buildRingTexture();
+
+    this.haloSprite = new Sprite(this.haloTex);
+    this.haloSprite.anchor.set(0.5);
+    this.container.addChild(this.haloSprite);
+
+    for (let i = 0; i < RING_COUNT; i++) {
+      const r = new Sprite(this.ringTex);
+      r.anchor.set(0.5);
+      r.visible = false;
+      this.rings.push(r);
+      this.container.addChild(r);
     }
-    for (let i = 0; i < SHARD_COUNT; i++) {
-      this.shards.push({
-        x: Math.random(), y: Math.random(),
-        size: 18 + Math.random() * 38, rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.35, driftX: (Math.random() - 0.5) * 0.02,
-        driftY: -0.01 - Math.random() * 0.02, sides: i % 2 === 0 ? 3 : 4, accent: i % 3 === 0,
-      });
+    for (let i = 0; i < RADIAL_BARS; i++) {
+      const sp = new Sprite(Texture.WHITE);
+      sp.anchor.set(0.5, 1);
+      sp.rotation = (Math.PI * 2 * i) / RADIAL_BARS;
+      sp.visible = false;
+      this.radialBars.push(sp);
+      this.container.addChild(sp);
+    }
+    for (let i = 0; i < CURTAIN_BARS; i++) {
+      const l = new Sprite(Texture.WHITE);
+      l.anchor.set(0, 0.5);
+      l.visible = false;
+      const r = new Sprite(Texture.WHITE);
+      r.anchor.set(1, 0.5);
+      r.visible = false;
+      this.leftBars.push(l);
+      this.rightBars.push(r);
+      this.container.addChild(l, r);
     }
   }
 
@@ -59,123 +103,147 @@ export class SongVisualsLayer {
     this.accentCol = hexToNumber(spec.accent, KF_VERMILION);
   }
 
+  setVideoMode(active: boolean): void {
+    this.videoMode = active;
+  }
+
   setReduceMotion(value: boolean): void {
     this.reduceMotion = value;
-    if (value) this.gfx.clear();
+    if (value) this.hideAll();
+  }
+
+  private hideAll(): void {
+    this.haloSprite.visible = false;
+    for (let i = 0; i < this.rings.length; i++) this.rings[i].visible = false;
+    for (let i = 0; i < this.radialBars.length; i++) this.radialBars[i].visible = false;
+    for (let i = 0; i < this.leftBars.length; i++) {
+      this.leftBars[i].visible = false;
+      this.rightBars[i].visible = false;
+    }
   }
 
   resize(width: number, height: number): void {
     this.width = Math.max(320, width);
     this.height = Math.max(320, height);
-  }
-
-  update(bassEnergy: number, midEnergy: number, songTimeMs: number, dtSeconds: number): void {
-    const g = this.gfx;
-    g.clear();
-    if (this.reduceMotion) return;
-
-    const dt = clamp(dtSeconds, 0.001, 0.05);
-    this.smoothBass += (clamp(bassEnergy, 0, 1) - this.smoothBass) * 0.25;
-    this.smoothMid += (clamp(midEnergy, 0, 1) - this.smoothMid) * 0.22;
-
-    const b = this.smoothBass, m = this.smoothMid, bloom = clamp(this.spec.bloom || 0.45, 0.2, 0.85);
-    const tSec = songTimeMs * 0.001;
-    const bpm = Math.max(60, Math.min(240, this.spec.bpm || 120));
-    const beatPos = tSec * (bpm / 60);
-    const beatFrac = beatPos - Math.floor(beatPos);
-    const beatHit = Math.exp(-beatFrac * 4.5);
-
-    switch (this.spec.theme) {
-      case 'noir-grain':
-        this.drawNoirGrain(g, tSec, b, beatHit, bloom, dt);
-        break;
-      case 'prism-shards':
-        this.drawPrismShards(g, b, m, beatHit, bloom, dt);
-        break;
-      case 'vinyl-orbit':
-        this.drawVinylOrbit(g, tSec, b, beatHit, bloom);
-        break;
-      default:
-        this.drawHorizonPulse(g, tSec, b, m, beatFrac, beatHit, bloom);
-        break;
+    this.haloSprite.position.set(this.width * 0.5, this.height * 0.5);
+    for (let i = 0; i < this.rings.length; i++) {
+      this.rings[i].position.set(this.width * 0.5, this.height * 0.5);
     }
   }
 
-  private drawNoirGrain(g: Graphics, tSec: number, b: number, beat: number, bloom: number, dt: number): void {
-    const w = this.width, h = this.height;
-    const shaftA = (0.045 + b * 0.065 + beat * 0.04) * bloom;
-    for (let i = 0; i < 3; i++) {
-      const sway = Math.sin(tSec * (0.28 + i * 0.09) + i * 2.1) * w * 0.08;
-      const topX = w * (0.18 + i * 0.32) + sway;
-      const spread = 84 + i * 24 + b * 28;
-      g.poly([topX - spread * 0.35, 0, topX + spread * 0.35, 0, topX + spread * 1.15, h, topX - spread * 0.75, h])
-        .fill({ color: i === 1 ? this.accentCol : this.primaryCol, alpha: shaftA });
-    }
-    for (const p of this.motes) {
-      p.x = (p.x + p.vx * dt + 1) % 1;
-      p.y = (p.y + p.vy * (1 + b * 1.2) * dt + 1) % 1;
-      const pulse = 0.6 + 0.4 * Math.sin(tSec * 2.2 + p.phase);
-      g.circle(p.x * w, p.y * h, p.r * (1 + beat * 0.45))
-        .fill({ color: this.secondaryCol, alpha: p.a * pulse * bloom * 1.3 });
-    }
-  }
-
-  private drawHorizonPulse(g: Graphics, tSec: number, b: number, m: number, frac: number, beat: number, bloom: number): void {
-    const cx = this.width * 0.5, cy = this.height * 0.52;
-    const maxR = Math.hypot(this.width, this.height) * 0.46;
-    for (let i = 0; i < 3; i++) {
-      const phase = (frac + i / 3) % 1;
-      const r = 64 + phase * maxR;
-      const alpha = (1 - phase) * (0.14 + b * 0.22) * bloom;
-      g.circle(cx, cy, r).stroke({ width: 1.4 + beat * 1.2, color: i === 0 ? this.accentCol : this.primaryCol, alpha });
-    }
-    const ribs = 14, yBase = this.height * 0.78;
-    for (let i = 0; i < ribs; i++) {
-      const u = i / (ribs - 1);
-      const y = yBase + (u - 0.5) * this.height * 0.28;
-      const wave = Math.sin(tSec * 2.6 + i * 0.55) * (12 + m * 28);
-      const xOff = this.width * 0.06;
-      g.moveTo(xOff, y + wave * 0.4)
-        .quadraticCurveTo(cx, y - wave, this.width - xOff, y + wave * 0.4)
-        .stroke({ width: 1, color: i % 3 === 0 ? this.accentCol : this.primaryCol, alpha: (0.06 + m * 0.14) * bloom });
-    }
-  }
-
-  private drawPrismShards(g: Graphics, b: number, m: number, beat: number, bloom: number, dt: number): void {
-    const w = this.width, h = this.height;
-    for (const s of this.shards) {
-      s.x = (s.x + s.driftX * (1 + b * 1.6) * dt + 1) % 1;
-      s.y = (s.y + s.driftY * (1 + m * 1.4) * dt + 1) % 1;
-      s.rot += s.vRot * (1 + beat * 1.8) * dt;
-      const px = s.x * w, py = s.y * h, rad = s.size * (1 + beat * 0.22);
-      const pts: number[] = [];
-      for (let k = 0; k < s.sides; k++) {
-        const a = s.rot + (Math.PI * 2 * k) / s.sides;
-        pts.push(px + Math.cos(a) * rad, py + Math.sin(a) * rad);
+  private sampleBins(fftBins: Uint8Array | undefined, b: number, m: number, h: number, tSec: number, dt: number): void {
+    const decay = clamp(dt * 11, 0.08, 0.34);
+    const len = fftBins ? fftBins.length : 0;
+    for (let i = 0; i < RADIAL_BARS; i++) {
+      let target: number;
+      if (len > 4) {
+        const idx = Math.min(len - 1, Math.floor((i / RADIAL_BARS) * (len * 0.72)));
+        target = fftBins![idx] / 255;
+      } else {
+        const f = i / (RADIAL_BARS - 1);
+        const energy = f < 0.33 ? b : f < 0.68 ? m : h;
+        target = clamp(energy * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 3.4 + i * 0.7))), 0.02, 1);
       }
-      const col = s.accent ? this.accentCol : this.primaryCol;
-      g.poly(pts).fill({ color: col, alpha: (0.035 + b * 0.055) * bloom })
-        .stroke({ width: 1.1, color: col, alpha: (0.14 + beat * 0.22) * bloom });
+      const prev = this.smoothedBins[i];
+      this.smoothedBins[i] = prev + (target - prev) * (target > prev ? 0.48 : decay);
     }
   }
 
-  private drawVinylOrbit(g: Graphics, tSec: number, b: number, beat: number, bloom: number): void {
-    const cx = this.width * 0.5, cy = this.height * 0.5;
-    const baseR = Math.min(this.width, this.height) * 0.24;
-    for (let i = 0; i < 6; i++) {
-      const r = baseR + i * 58 + b * 16;
-      const alpha = (0.06 + (i % 2 === 0 ? 0.05 : 0.02) + beat * 0.08) * bloom;
-      g.circle(cx, cy, r).stroke({ width: 1, color: i % 2 === 0 ? this.primaryCol : this.secondaryCol, alpha });
+  update(
+    bassEnergy: number,
+    midEnergy: number,
+    songTimeMs: number,
+    dtSeconds: number,
+    fftBins?: Uint8Array,
+    highEnergy?: number,
+  ): void {
+    if (this.reduceMotion) return;
+    const dt = clamp(dtSeconds, 0.001, 0.05);
+    const bass = clamp(bassEnergy, 0, 1);
+    const mid = clamp(midEnergy, 0, 1);
+    const high = clamp(highEnergy ?? mid * 0.7, 0, 1);
+
+    this.smoothBass += (bass - this.smoothBass) * (bass > this.smoothBass ? 0.44 : 0.14);
+    this.smoothMid += (mid - this.smoothMid) * (mid > this.smoothMid ? 0.38 : 0.14);
+    this.smoothHigh += (high - this.smoothHigh) * (high > this.smoothHigh ? 0.42 : 0.16);
+
+    const b = this.smoothBass;
+    const m = this.smoothMid;
+    const tSec = songTimeMs * 0.001;
+    this.sampleBins(fftBins, b, m, this.smoothHigh, tSec, dt);
+
+    const bloom = clamp(this.spec.bloom || 0.62, 0.25, 0.92) * (this.videoMode ? 0.52 : 1);
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.5;
+    const theme = this.spec.theme;
+
+    // Center soft bass-reactive glow halo (shared across modes).
+    const haloSize = Math.min(this.width, this.height) * (0.95 + b * 0.32);
+    this.haloSprite.visible = true;
+    this.haloSprite.width = haloSize;
+    this.haloSprite.height = haloSize;
+    this.haloSprite.tint = b > 0.58 ? this.accentCol : this.primaryCol;
+    this.haloSprite.alpha = clamp((0.18 + b * 0.34) * bloom, 0.08, 0.55);
+
+    const useMirror = theme === 'cover-mirror';
+    const usePulse = theme === 'cover-pulse' || theme === 'horizon-pulse' || theme === 'vinyl-orbit';
+    const useRadial = !useMirror && !usePulse;
+
+    // Radial 48-bar FFT ring around cover center.
+    const innerR = Math.min(this.width, this.height) * 0.27;
+    const maxLen = Math.min(this.width, this.height) * 0.16;
+    const spin = tSec * 0.08;
+    for (let i = 0; i < RADIAL_BARS; i++) {
+      const sp = this.radialBars[i];
+      if (!useRadial) { sp.visible = false; continue; }
+      const amp = this.smoothedBins[i];
+      const ang = (Math.PI * 2 * i) / RADIAL_BARS + spin;
+      const barR = innerR + b * 14;
+      sp.position.set(cx + Math.sin(ang) * barR, cy - Math.cos(ang) * barR);
+      sp.rotation = ang;
+      sp.width = 4;
+      sp.height = 6 + amp * maxLen;
+      sp.tint = amp > 0.62 ? this.accentCol : i % 2 === 0 ? this.primaryCol : this.secondaryCol;
+      sp.alpha = clamp((0.2 + amp * 0.58) * bloom, 0.08, 0.78);
+      sp.visible = true;
     }
-    for (let i = 0; i < 4; i++) {
-      const r = baseR + (i + 1) * 86;
-      const ang = tSec * (0.28 + i * 0.14) * (i % 2 === 0 ? 1 : -1) + i * 1.5;
-      const px = cx + Math.cos(ang) * r, py = cy + Math.sin(ang) * r;
-      g.circle(px, py, 3.5 + beat * 3.5).fill({ color: i % 2 === 0 ? this.accentCol : this.primaryCol, alpha: 0.45 * bloom });
+
+    // Dual mirrored stereo curtains on left & right screen edges.
+    const stepY = this.height / CURTAIN_BARS;
+    const curtainMaxW = Math.min(200, this.width * 0.17);
+    for (let i = 0; i < CURTAIN_BARS; i++) {
+      const l = this.leftBars[i];
+      const r = this.rightBars[i];
+      if (!useMirror) { l.visible = false; r.visible = false; continue; }
+      const amp = (this.smoothedBins[i * 2] + this.smoothedBins[i * 2 + 1]) * 0.5;
+      const y = (i + 0.5) * stepY;
+      const len = 10 + amp * curtainMaxW;
+      const col = amp > 0.6 ? this.accentCol : this.primaryCol;
+      const alpha = clamp((0.18 + amp * 0.52) * bloom, 0.08, 0.68);
+      l.position.set(0, y); l.width = len; l.height = Math.max(3, stepY * 0.48); l.tint = col; l.alpha = alpha; l.visible = true;
+      r.position.set(this.width, y); r.width = len; r.height = l.height; r.tint = col; r.alpha = alpha; r.visible = true;
+    }
+
+    // Concentric bass-kick pulse rings.
+    const bpm = Math.max(60, Math.min(240, this.spec.bpm || 120));
+    const frac = (tSec * (bpm / 60)) % 1;
+    const maxRing = Math.hypot(this.width, this.height) * 0.62;
+    for (let i = 0; i < RING_COUNT; i++) {
+      const ring = this.rings[i];
+      if (!usePulse && i > 0) { ring.visible = false; continue; }
+      const phase = (frac + i / RING_COUNT) % 1;
+      const size = Math.min(this.width, this.height) * 0.36 + phase * maxRing;
+      ring.width = size;
+      ring.height = size;
+      ring.tint = i === 0 ? this.accentCol : this.primaryCol;
+      ring.alpha = clamp((1 - phase) * (0.12 + b * 0.34) * bloom, 0.02, 0.46);
+      ring.visible = true;
     }
   }
 
   destroy(): void {
+    this.haloTex.destroy(true);
+    this.ringTex.destroy(true);
     this.container.destroy({ children: true });
   }
 }

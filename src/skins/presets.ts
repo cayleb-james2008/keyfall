@@ -2,7 +2,7 @@ import type { SkinConfig } from '../types/skin';
 import { CORE_SKIN_PRESETS } from './presetsCore';
 import { EXTENDED_SKIN_PRESETS } from './presetsExtended';
 
-export const DEFAULT_SKIN_ID = 'kurogane-bar';
+export const DEFAULT_SKIN_ID = 'obsidian-diamond';
 
 export const SKIN_PRESETS: readonly SkinConfig[] = [
   ...CORE_SKIN_PRESETS,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModFlags, SongSummary } from '../types/beatmap';
 import type { GameSnapshot } from '../types/replay';
+import type { VisualMode } from '../types/skin';
 import type { TimingClock } from '../core/timingClock';
 import { installGameBridge } from '../testBridge';
 import type { GameplaySession } from './gameplayTypes';
@@ -62,13 +63,14 @@ export function applySettingsPatch(
     setLaneCoverPct: (v: number) => void; setBgDimPct: (v: number) => void;
     setAudioOffsetMs: (v: number) => void; setReduceMotion: (v: boolean) => void;
     setCircuitEnabled?: (v: boolean) => void; setUseMapSkins?: (v: boolean) => void;
+    setVisualMode?: (v: VisualMode) => void;
     setVolumes: (p: { masterVolume: number; musicVolume: number; hitsoundVolume: number }) => void;
   },
   patch: Partial<{
     keybinds: [string, string, string, string]; stdKeybinds: [string, string];
     scrollSpeed: number; downscroll: boolean; laneCoverPct: number; bgDimPct: number;
     audioOffsetMs: number; masterVolume: number; musicVolume: number; hitsoundVolume: number; reduceMotion: boolean;
-    circuitEnabled: boolean; useMapSkins: boolean;
+    circuitEnabled: boolean; useMapSkins: boolean; visualMode: VisualMode;
   }>
 ) {
   if (patch.keybinds) patch.keybinds.forEach((k, i) => store.setKeybind(i as 0 | 1 | 2 | 3, k));
@@ -81,6 +83,7 @@ export function applySettingsPatch(
   if (patch.reduceMotion !== undefined) store.setReduceMotion(patch.reduceMotion);
   if (patch.circuitEnabled !== undefined) store.setCircuitEnabled?.(patch.circuitEnabled);
   if (patch.useMapSkins !== undefined) store.setUseMapSkins?.(patch.useMapSkins);
+  if (patch.visualMode !== undefined) store.setVisualMode?.(patch.visualMode);
   if (patch.masterVolume !== undefined || patch.musicVolume !== undefined || patch.hitsoundVolume !== undefined) {
     store.setVolumes({
       masterVolume: patch.masterVolume ?? store.masterVolume,

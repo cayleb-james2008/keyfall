@@ -1,5 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import type { JudgmentType } from '../types/replay';
+import type { NoteShape } from '../types/skin';
 import { clamp, easeOutCubic, KF_CYAN, KF_INK, KF_VERMILION } from './colorUtils';
 
 const COMBO_MILESTONES = new Set([50, 100, 200, 300, 500, 1000]);
@@ -16,6 +17,7 @@ export interface ManiaFeedbackFrame {
   laneColors: readonly [number, number, number, number];
   songTimeMs: number;
   dtSeconds: number;
+  shape?: NoteShape;
 }
 
 /**
@@ -40,6 +42,9 @@ export class ManiaFeedback {
   private milestoneColor = KF_CYAN;
   private lastMilestone = 0;
   private reduceMotion = false;
+  private flashDirty = false;
+  private holdDirty = false;
+  private milestoneDirty = false;
 
   constructor() {
     this.container.eventMode = 'none';
@@ -98,69 +103,77 @@ export class ManiaFeedback {
 
   update(f: ManiaFeedbackFrame): void {
     const dt = clamp(f.dtSeconds, 0, 0.05);
-    const { stageX, laneW, height, receptorY, recH, comboY, heldLanes, laneColors, songTimeMs } = f;
-
-    this.flashGfx.clear();
-    this.holdGfx.clear();
-    this.milestoneGfx.clear();
-
-    const pulseWave = this.reduceMotion ? 0.9 : 0.82 + Math.sin(songTimeMs * 0.032) * 0.18;
-
+    const { stageX, laneW, height, receptorY, recH, comboY, heldLanes, laneColors, songTimeMs, shape } = f;
+    const isDiamond = shape === 'diamond';
+    let anyFlash = false, anyHold = false;
     for (let i = 0; i < 4; i++) {
       this.receptorPop[i] = Math.max(0, this.receptorPop[i] - dt * 8.2);
       this.receptorFlash[i] = Math.max(0, this.receptorFlash[i] - dt * 6.4);
       this.missFlash[i] = Math.max(0, this.missFlash[i] - dt * 4.6);
+      if (this.missFlash[i] > 0.01 || this.receptorFlash[i] > 0.01) anyFlash = true;
+      if (heldLanes[i]) anyHold = true;
+    }
 
-      const lx = stageX + i * laneW;
-      const cx = lx + laneW / 2;
-
-      // Subtle crimson lane-edge flash on MISS
-      if (this.missFlash[i] > 0.01) {
-        const m = this.missFlash[i];
-        const edgeA = m * (this.reduceMotion ? 0.18 : 0.34);
-        this.flashGfx.rect(lx + 1, 0, 2.5, height).fill({ color: KF_VERMILION, alpha: edgeA });
-        this.flashGfx.rect(lx + laneW - 3.5, 0, 2.5, height).fill({ color: KF_VERMILION, alpha: edgeA });
-        this.flashGfx.rect(lx + 2, receptorY - recH * 0.85, laneW - 4, recH * 1.7)
-          .fill({ color: KF_VERMILION, alpha: m * 0.14 });
-      }
-
-      // Crisp receptor flash pop on hit
-      if (this.receptorFlash[i] > 0.01) {
-        const rf = this.receptorFlash[i];
-        const col = this.receptorColor[i] || laneColors[i];
-        const bw = laneW * (0.88 + (1 - rf) * 0.08);
-        const bh = Math.max(12, recH * 0.64);
-        this.flashGfx.roundRect(cx - bw / 2, receptorY - bh / 2, bw, bh, 4)
-          .fill({ color: col, alpha: rf * 0.32 })
-          .stroke({ width: 1.8, color: KF_INK, alpha: rf * 0.78 });
-      }
-
-      // Active LN pulsing energy cap right at receptorY
-      if (heldLanes[i]) {
-        const col = laneColors[i];
-        const outerW = laneW * (0.84 + pulseWave * 0.08);
-        const outerH = Math.max(14, recH * 0.72) * (0.94 + pulseWave * 0.12);
-        this.holdGfx.roundRect(cx - outerW / 2, receptorY - outerH / 2, outerW, outerH, 5)
-          .fill({ color: col, alpha: 0.28 + pulseWave * 0.16 })
-          .stroke({ width: 2, color: col, alpha: 0.86 });
-        const coreW = laneW * 0.72;
-        const coreH = Math.max(6, recH * 0.3);
-        this.holdGfx.roundRect(cx - coreW / 2, receptorY - coreH / 2, coreW, coreH, 3)
-          .fill({ color: KF_INK, alpha: 0.76 + pulseWave * 0.2 });
+    if (anyFlash || this.flashDirty) {
+      this.flashGfx.clear();
+      this.flashDirty = anyFlash;
+      if (anyFlash) {
+        for (let i = 0; i < 4; i++) {
+          const lx = stageX + i * laneW, cx = lx + laneW / 2;
+          if (this.missFlash[i] > 0.01) {
+            const m = this.missFlash[i], edgeA = m * (this.reduceMotion ? 0.18 : 0.34);
+            this.flashGfx.rect(lx + 1, 0, 2.5, height).fill({ color: KF_VERMILION, alpha: edgeA });
+            this.flashGfx.rect(lx + laneW - 3.5, 0, 2.5, height).fill({ color: KF_VERMILION, alpha: edgeA });
+            this.flashGfx.rect(lx + 2, receptorY - recH * 0.85, laneW - 4, recH * 1.7).fill({ color: KF_VERMILION, alpha: m * 0.14 });
+          }
+          if (this.receptorFlash[i] > 0.01) {
+            const rf = this.receptorFlash[i], col = this.receptorColor[i] || laneColors[i];
+            const rad = laneW * (0.28 + (1 - rf) * 0.08);
+            if (isDiamond) {
+              this.flashGfx.poly([cx, receptorY - rad, cx + rad, receptorY, cx, receptorY + rad, cx - rad, receptorY])
+                .fill({ color: col, alpha: rf * 0.24 }).stroke({ width: 1.8, color: KF_INK, alpha: rf * 0.78 });
+            } else {
+              this.flashGfx.circle(cx, receptorY, rad)
+                .fill({ color: col, alpha: rf * 0.22 }).stroke({ width: 1.8, color: KF_INK, alpha: rf * 0.78 });
+            }
+          }
+        }
       }
     }
 
-    // Combo milestone pulse ring centered on combo readout
-    if (this.milestoneTimer > 0 && !this.reduceMotion) {
-      this.milestoneTimer = Math.max(0, this.milestoneTimer - dt);
-      const t = 1 - this.milestoneTimer / MILESTONE_DURATION;
-      const eased = easeOutCubic(t);
-      const midX = stageX + laneW * 2;
-      const rOuter = 26 + eased * 102;
-      const rInner = 18 + eased * 74;
-      const alpha = (1 - t) * 0.86;
-      this.milestoneGfx.circle(midX, comboY, rOuter).stroke({ width: 2.6, color: this.milestoneColor, alpha });
-      this.milestoneGfx.circle(midX, comboY, rInner).stroke({ width: 1.5, color: KF_INK, alpha: alpha * 0.78 });
+    if (anyHold || this.holdDirty) {
+      this.holdGfx.clear();
+      this.holdDirty = anyHold;
+      if (anyHold) {
+        const pulseWave = this.reduceMotion ? 0.9 : 0.82 + Math.sin(songTimeMs * 0.032) * 0.18;
+        for (let i = 0; i < 4; i++) {
+          if (!heldLanes[i]) continue;
+          const cx = stageX + i * laneW + laneW / 2, col = laneColors[i];
+          const r = laneW * (0.3 + pulseWave * 0.04);
+          if (isDiamond) {
+            this.holdGfx.poly([cx, receptorY - r, cx + r, receptorY, cx, receptorY + r, cx - r, receptorY])
+              .fill({ color: col, alpha: 0.26 + pulseWave * 0.16 }).stroke({ width: 2, color: col, alpha: 0.88 });
+          } else {
+            this.holdGfx.circle(cx, receptorY, r)
+              .fill({ color: col, alpha: 0.26 + pulseWave * 0.16 }).stroke({ width: 2, color: col, alpha: 0.88 });
+          }
+          const coreR = laneW * 0.14;
+          this.holdGfx.circle(cx, receptorY, coreR).fill({ color: KF_INK, alpha: 0.76 + pulseWave * 0.2 });
+        }
+      }
+    }
+
+    const activeMilestone = this.milestoneTimer > 0 && !this.reduceMotion;
+    if (activeMilestone || this.milestoneDirty) {
+      this.milestoneGfx.clear();
+      this.milestoneDirty = activeMilestone;
+      if (activeMilestone) {
+        this.milestoneTimer = Math.max(0, this.milestoneTimer - dt);
+        const t = 1 - this.milestoneTimer / MILESTONE_DURATION, eased = easeOutCubic(t), midX = stageX + laneW * 2;
+        const alpha = (1 - t) * 0.86;
+        this.milestoneGfx.circle(midX, comboY, 26 + eased * 102).stroke({ width: 2.6, color: this.milestoneColor, alpha });
+        this.milestoneGfx.circle(midX, comboY, 18 + eased * 74).stroke({ width: 1.5, color: KF_INK, alpha: alpha * 0.78 });
+      }
     }
   }
 

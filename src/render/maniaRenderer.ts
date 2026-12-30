@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import type { SongVisualSpec, TimingPoint } from '../types/beatmap';
 import type { JudgmentType } from '../types/replay';
+import type { StageLayoutStyle, VisualMode } from '../types/skin';
 import { BeatBarlines } from './beatBarlines';
 import { clamp, FONT_MONO, hexToNumber, KF_CYAN } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
@@ -9,13 +10,14 @@ import { LiveIncrementalFx } from './liveIncrementalFx';
 import { ManiaFeedback } from './maniaFeedback';
 import { ManiaHud } from './maniaHud';
 import {
-  drawManiaHighwayFrame, drawManiaLaneCover, emitManiaHitParticles, layoutManiaNotes,
+  drawManiaLaneCover, emitManiaHitParticles, layoutManiaNotes,
   type ManiaRenderFrame, type ManiaRenderOptions,
 } from './maniaStageDraw';
 import { ParticleSystem } from './particleSystem';
 import { RivalHighway } from './rivalHighway';
 import { createSkinTexturePack, type SkinTexturePack } from './skinTextures';
 import { StageBackdrop } from './stageBackdrop';
+import { computeLaneCenterX, computeStageWidth, drawStaticHighwayLayout, getReceptorYRatio } from './stageLayouts';
 
 export type { ManiaRenderFrame, ManiaRenderOptions } from './maniaStageDraw';
 
@@ -23,7 +25,6 @@ export class ManiaRenderer {
   public readonly root = new Container();
   private readonly backdrop: StageBackdrop;
   private readonly stageGfx = new Graphics();
-  private readonly barlineGfx = new Graphics();
   private readonly beamLayer = new Container();
   private readonly receptorLayer = new Container();
   private readonly noteLayer = new Container();
@@ -51,47 +52,41 @@ export class ManiaRenderer {
     coverUrl?: string; timingPoints?: readonly TimingPoint[]; bpm?: number; visuals?: SongVisualSpec;
   };
   private width = 1280; private height = 720; private laneW = 100;
-  private stageX = 0; private receptorY = 0; private recH = 28;
+  private stageX = 0; private stageW = 400; private receptorY = 0; private recH = 76;
   private clipMinY = 0; private clipMaxY = 600;
   private prevPressed: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+  private lastFeverBucket = -1;
+  private stageDirty = true;
+  private coverDirty = true;
 
   constructor(options: ManiaRenderOptions) {
     this.opts = {
       skin: options.skin, keyLabels: options.keyLabels ?? ['D', 'F', 'J', 'K'],
       upscroll: options.upscroll ?? false, scrollSpeed: options.scrollSpeed ?? 24,
-      laneCoverPct: options.laneCoverPct ?? 0, bgDim: options.bgDim ?? 0.78,
+      laneCoverPct: options.laneCoverPct ?? 0, bgDim: options.bgDim ?? 0.72,
       reduceMotion: options.reduceMotion ?? false, coverUrl: options.coverUrl,
       timingPoints: options.timingPoints, bpm: options.bpm,
       duelMode: options.duelMode ?? false, rivalName: options.rivalName ?? 'KIRA',
     };
     this.textures = createSkinTexturePack(this.opts.skin);
-    this.particles.setReduceMotion(this.opts.reduceMotion);
-    this.feedback.setReduceMotion(this.opts.reduceMotion);
+    this.particles.setReduceMotion(this.opts.reduceMotion); this.feedback.setReduceMotion(this.opts.reduceMotion);
     this.liveFx.setReduceMotion(this.opts.reduceMotion);
     this.rivalHighway = this.opts.duelMode ? new RivalHighway(this.opts.rivalName) : null;
     this.rivalHighway?.setReduceMotion(this.opts.reduceMotion);
     this.backdrop = new StageBackdrop(this.opts.skin.colors.stageBg, this.opts.bgDim, this.opts.coverUrl, this.opts.reduceMotion);
-    this.backdrop.setAccent(this.opts.skin.colors.accent);
-    this.backdrop.setVisuals(options.visuals);
-    this.backdrop.setShowEqualizer(true);
+    this.backdrop.setAccent(this.opts.skin.colors.accent); this.backdrop.setVisuals(options.visuals); this.backdrop.setShowEqualizer(true);
     this.keyOverlay = new KeyOverlay(this.opts.keyLabels);
-    this.hud = new ManiaHud(this.opts.skin.colors.comboText);
-    this.hud.setReduceMotion(this.opts.reduceMotion);
+    this.hud = new ManiaHud(this.opts.skin.colors.comboText); this.hud.setReduceMotion(this.opts.reduceMotion);
     this.barlines.syncTiming(this.opts.timingPoints, this.opts.bpm);
     this.noteLayer.mask = this.noteMask;
-
     this.root.addChild(
       this.backdrop.container, ...(this.rivalHighway ? [this.rivalHighway.container] : []),
-      this.stageGfx, this.barlineGfx, this.beamLayer,
-      this.receptorLayer, this.noteLayer, this.noteMask, this.coverGfx,
-      this.feedback.container, this.particles.container, this.liveFx.container,
-      this.hud.container, this.errorBar.container, this.keyOverlay.container,
+      this.stageGfx, this.barlines.container, this.beamLayer, this.receptorLayer, this.noteLayer, this.noteMask, this.coverGfx,
+      this.feedback.container, this.particles.container, this.liveFx.container, this.hud.container, this.errorBar.container, this.keyOverlay.container,
     );
-
     const hintStyle = new TextStyle({ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '600', fill: '#F4F2ED' });
     for (let i = 0; i < 4; i++) {
-      const beam = new Sprite(this.textures.keyBeam);
-      beam.anchor.set(0.5, 1); beam.alpha = 0;
+      const beam = new Sprite(this.textures.keyBeam); beam.anchor.set(0.5, 1); beam.alpha = 0;
       this.beamSprites.push(beam); this.beamLayer.addChild(beam);
       const rec = new Sprite(this.textures.receptor); rec.anchor.set(0.5);
       const hint = new Text({ text: this.opts.keyLabels[i], style: hintStyle }); hint.anchor.set(0.5);
@@ -100,49 +95,35 @@ export class ManiaRenderer {
     this.resize(this.width, this.height);
   }
 
+  private get layoutStyle(): StageLayoutStyle { return this.opts.skin.layoutStyle ?? 'monolith-center'; }
+  public setVideoActive(active: boolean): void { this.backdrop.setVideoActive(active); }
+  public setVisualMode(mode: VisualMode): void { this.backdrop.setVisualMode(mode); }
+  public fireDuelBolt(fromPlayer: boolean, isGold = false): void { this.rivalHighway?.fireClashBolt(fromPlayer, isGold); }
+
   public triggerHit(lane: number, judgment: JudgmentType, isHoldTail = false, isGold = false): void {
     const idx = clamp(Math.round(lane), 0, 3) as 0 | 1 | 2 | 3;
-    const cx = this.stageX + idx * this.laneW + this.laneW / 2;
     const laneCol = hexToNumber(this.opts.skin.colors.lanes[idx], KF_CYAN);
     this.feedback.triggerHit(idx, judgment, laneCol, isHoldTail);
-    if (!this.opts.reduceMotion) emitManiaHitParticles(this.particles, cx, this.receptorY, this.laneW, laneCol, judgment, isHoldTail, isGold);
+    if (!this.opts.reduceMotion) emitManiaHitParticles(this.particles, computeLaneCenterX(idx, this.stageX, this.laneW, this.layoutStyle), this.receptorY, this.laneW, laneCol, judgment, isHoldTail, isGold, this.opts.skin.shape === 'diamond' ? 'diamond' : 'orb');
   }
-
-  public fireDuelBolt(fromPlayer: boolean, isGold = false): void {
-    this.rivalHighway?.fireClashBolt(fromPlayer, isGold);
-  }
-
   public triggerPulsePop(lane: number, text: string, isGold = false): void {
     const idx = clamp(Math.round(lane), 0, 3);
-    const cx = this.stageX + idx * this.laneW + this.laneW / 2;
-    const popY = this.receptorY + (this.opts.upscroll ? this.recH * 0.85 : -this.recH * 0.85);
-    this.liveFx.triggerPulsePop(cx, popY, text, isGold, this.width - 76, 34);
+    const popY = this.receptorY + (this.opts.upscroll ? this.recH * 1.45 : -this.recH * 1.45);
+    this.liveFx.triggerPulsePop(computeLaneCenterX(idx, this.stageX, this.laneW, this.layoutStyle), popY, text, isGold, this.width - 76, 34, idx, this.opts.upscroll ? 1 : -1);
   }
-
   public triggerChainArc(): void {
-    this.liveFx.triggerChainArc(this.stageX + this.laneW * 0.5, this.stageX + this.laneW * 3.5, this.receptorY, KF_CYAN);
+    this.liveFx.triggerChainArc(computeLaneCenterX(0, this.stageX, this.laneW, this.layoutStyle), computeLaneCenterX(3, this.stageX, this.laneW, this.layoutStyle), this.receptorY, KF_CYAN);
   }
-
   public triggerShieldBreak(lane: number): void {
-    const idx = clamp(Math.round(lane), 0, 3);
-    this.liveFx.triggerShieldBreak(this.stageX + idx * this.laneW + this.laneW / 2, this.receptorY);
+    this.liveFx.triggerShieldBreak(computeLaneCenterX(clamp(Math.round(lane), 0, 3), this.stageX, this.laneW, this.layoutStyle), this.receptorY);
   }
-
   private fitReceptor(sp: Sprite, pressed: boolean, pop = 0): void {
-    const maxW = this.laneW * 0.86;
-    const maxH = this.opts.skin.shape === 'bar' ? this.laneW * 0.28 : this.laneW * 0.76;
-    const baseFit = Math.min(maxW / Math.max(1, sp.texture.width), maxH / Math.max(1, sp.texture.height));
-    const fit = baseFit * (pressed && !this.opts.reduceMotion ? 0.96 : 1.0) * (this.opts.reduceMotion ? 1.0 : 1 + pop * 0.14);
+    const fit = Math.min((this.laneW * 0.86) / Math.max(1, sp.texture.width), (this.laneW * 0.78) / Math.max(1, sp.texture.height)) * (pressed && !this.opts.reduceMotion ? 0.96 : 1.0) * (this.opts.reduceMotion ? 1.0 : 1 + pop * 0.14);
     const cap = Math.round(this.laneW * 0.98);
-    sp.width = Math.min(cap, Math.round(sp.texture.width * fit));
-    sp.height = Math.min(cap, Math.round(sp.texture.height * fit));
+    sp.width = Math.min(cap, Math.round(sp.texture.width * fit)); sp.height = Math.min(cap, Math.round(sp.texture.height * fit));
   }
-
   private ensurePool(pool: Sprite[], count: number, tex: Sprite['texture']): Sprite[] {
-    while (pool.length < count) {
-      const s = new Sprite(tex); s.anchor.set(0.5); s.visible = false;
-      this.noteLayer.addChild(s); pool.push(s);
-    }
+    while (pool.length < count) { const s = new Sprite(tex); s.anchor.set(0.5); s.visible = false; this.noteLayer.addChild(s); pool.push(s); }
     return pool;
   }
 
@@ -150,6 +131,7 @@ export class ManiaRenderer {
     const skinChanged = partial.skin && partial.skin.id !== this.opts.skin.id;
     Object.assign(this.opts, partial);
     if (partial.coverUrl !== undefined) void this.backdrop.setCoverUrl(partial.coverUrl);
+    if (partial.visuals !== undefined) this.backdrop.setVisuals(partial.visuals);
     if (partial.timingPoints !== undefined || partial.bpm !== undefined) this.barlines.syncTiming(this.opts.timingPoints, this.opts.bpm);
     if (partial.skin) {
       if (skinChanged || !partial.skin.builtIn) {
@@ -169,6 +151,8 @@ export class ManiaRenderer {
       this.liveFx.setReduceMotion(partial.reduceMotion); this.hud.setReduceMotion(partial.reduceMotion);
       this.backdrop.setReduceMotion(partial.reduceMotion);
     }
+    this.stageDirty = true;
+    this.coverDirty = true;
     this.resize(this.width, this.height);
   }
 
@@ -176,24 +160,24 @@ export class ManiaRenderer {
     this.width = Math.max(320, width); this.height = Math.max(320, height);
     const rawLane = clamp(this.opts.skin.laneWidthPx * (this.height / 1080), 64, Math.min(120, (this.width * 0.56) / 4));
     this.laneW = Math.max(64, Math.round(rawLane / 2) * 2);
-    const stageW = this.laneW * 4;
+    this.stageW = computeStageWidth(this.laneW, this.layoutStyle);
     this.stageX = this.rivalHighway
-      ? Math.max(48, Math.round(this.width * 0.34 - stageW * 0.5))
-      : Math.round((this.width - stageW) / 2);
-    this.receptorY = this.opts.upscroll ? Math.round(this.height * 0.16) : Math.round(this.height * 0.78);
-    this.recH = this.opts.skin.shape === 'bar' ? Math.round(this.laneW * 0.28) : Math.round(this.laneW * 0.76);
+      ? Math.max(48, Math.round(this.width * 0.34 - this.stageW * 0.5))
+      : Math.round((this.width - this.stageW) / 2);
+    this.receptorY = Math.round(this.height * getReceptorYRatio(this.opts.upscroll, this.layoutStyle, this.opts.skin.receptorYRatio));
+    this.recH = Math.round(this.laneW * 0.78);
 
     const overlayX = this.rivalHighway
       ? Math.max(36, this.stageX - 48)
-      : Math.min(this.width - 62, this.stageX + stageW + 64);
-    const maxEqPx = this.rivalHighway ? 16 : Math.max(12, Math.min(40, overlayX - (this.stageX + stageW) - 24));
-    this.rivalHighway?.layout(this.width, this.height, this.stageX, stageW, this.laneW, this.receptorY);
+      : Math.min(this.width - 62, this.stageX + this.stageW + 64);
+    const maxEqPx = this.rivalHighway ? 16 : Math.max(12, Math.min(44, overlayX - (this.stageX + this.stageW) - 24));
+    this.rivalHighway?.layout(this.width, this.height, this.stageX, this.stageW, this.laneW, this.receptorY);
     this.backdrop.resize(this.width, this.height, this.opts.skin.colors.stageBg, this.opts.bgDim);
-    this.backdrop.setPlayfieldRect(this.stageX, 0, stageW, this.height, 14, 14, maxEqPx);
+    this.backdrop.setPlayfieldRect(this.stageX, 0, this.stageW, this.height, 14, 14, maxEqPx);
 
     const beamH = Math.round(this.height * 0.4);
     for (let i = 0; i < 4; i++) {
-      const cx = this.stageX + i * this.laneW + this.laneW / 2;
+      const cx = computeLaneCenterX(i, this.stageX, this.laneW, this.layoutStyle);
       this.receptors[i].position.set(cx, this.receptorY);
       this.fitReceptor(this.receptors[i], this.prevPressed[i]);
       this.keyHintTexts[i].position.set(cx, this.receptorY);
@@ -202,48 +186,60 @@ export class ManiaRenderer {
       beam.scale.y = this.opts.upscroll ? -Math.abs(beam.scale.y) : Math.abs(beam.scale.y);
     }
 
-    this.hud.layout(this.width, this.height, this.opts.upscroll, this.stageX + stageW / 2);
-    this.errorBar.setWidth(Math.min(312, Math.max(216, stageW * 0.84)));
+    this.hud.layout(this.width, this.height, this.opts.upscroll, this.stageX + this.stageW / 2);
+    this.errorBar.setWidth(Math.min(312, Math.max(216, this.stageW * 0.84)));
     const errorY = this.opts.upscroll ? this.height - 40 : Math.min(this.height - 34, Math.round(this.receptorY + this.recH / 2 + 64));
-    this.errorBar.container.position.set(Math.round(this.stageX + stageW / 2), errorY);
+    this.errorBar.container.position.set(Math.round(this.stageX + this.stageW / 2), errorY);
     this.keyOverlay.layout(overlayX, Math.round(this.height * 0.5));
 
     const padPast = Math.round(this.recH * 0.55);
     this.clipMinY = this.opts.upscroll ? Math.max(0, this.receptorY - padPast) : 0;
     this.clipMaxY = this.opts.upscroll ? Math.max(this.clipMinY + 20, errorY - 28) : Math.min(errorY - 28, this.receptorY + padPast);
-    this.noteMask.clear().rect(this.stageX, this.clipMinY, stageW, Math.max(1, this.clipMaxY - this.clipMinY)).fill({ color: 0xffffff });
+    this.noteMask.clear().rect(this.stageX, this.clipMinY, this.stageW, Math.max(1, this.clipMaxY - this.clipMinY)).fill({ color: 0xffffff });
+    this.stageDirty = true;
+    this.coverDirty = true;
   }
 
   update(frame: ManiaRenderFrame): void {
     const { notes, snapshot, scrollPosFn, dtSeconds } = frame;
-    const stageW = this.laneW * 4;
     const borderColor = hexToNumber(this.opts.skin.colors.stageBorder, 0x2a2a32);
+    const accentColor = hexToNumber(this.opts.skin.colors.accent, KF_CYAN);
     const pulse = this.opts.reduceMotion ? 0 : clamp(frame.bassEnergy ?? 0, 0, 1);
     const fever = clamp(frame.feverIntensity ?? 0, 0, 1);
+    const feverBucket = Math.round(fever * 10);
 
     if (frame.timingPoints !== undefined || frame.bpm !== undefined) {
       this.barlines.syncTiming(frame.timingPoints ?? this.opts.timingPoints, frame.bpm ?? this.opts.bpm);
     }
     this.backdrop.syncTexture(this.textures.stageBackdrop);
-    this.backdrop.update(pulse, snapshot.songTimeMs, dtSeconds, this.opts.reduceMotion ? 0 : frame.midEnergy);
-    drawManiaHighwayFrame(this.stageGfx, this.stageX, stageW, this.laneW, this.height, this.receptorY, pulse, fever);
+    this.backdrop.update(pulse, snapshot.songTimeMs, dtSeconds, this.opts.reduceMotion ? 0 : frame.midEnergy, frame.fftBins, frame.highEnergy);
+
+    if (this.stageDirty || feverBucket !== this.lastFeverBucket) {
+      this.stageDirty = false;
+      this.lastFeverBucket = feverBucket;
+      drawStaticHighwayLayout(this.stageGfx, {
+        stageX: this.stageX, stageW: this.stageW, laneW: this.laneW, height: this.height,
+        receptorY: this.receptorY, recH: this.recH, upscroll: this.opts.upscroll,
+        layoutStyle: this.layoutStyle, stageAlpha: this.opts.skin.stageAlpha ?? 0.9,
+        borderColor, accentColor, feverBucket,
+      });
+    }
 
     const dir: 1 | -1 = this.opts.upscroll ? 1 : -1;
     const pxPerMs = (this.opts.scrollSpeed / 20) * (this.height / 760) * 1.15;
     const nowPos = scrollPosFn(snapshot.songTimeMs);
-    this.barlineGfx.clear();
-    this.barlines.draw(this.barlineGfx, snapshot.songTimeMs, scrollPosFn, nowPos, pxPerMs, this.stageX, stageW, this.receptorY, this.clipMinY, this.clipMaxY, this.opts.upscroll);
+    this.barlines.draw(snapshot.songTimeMs, scrollPosFn, nowPos, pxPerMs, this.stageX, this.stageW, this.receptorY, this.clipMinY, this.clipMaxY, this.opts.upscroll);
 
     const hintAlpha = clamp(1 - Math.max(0, snapshot.songTimeMs - 1500) / 1000, 0, 0.85);
     const maxBeamAlpha = clamp(0.24 + this.opts.skin.glowIntensity * 0.42, 0.24, 0.68);
     for (let i = 0; i < 4; i++) {
       const pressed = snapshot.lanePressed[i];
-      const cx = this.stageX + i * this.laneW + this.laneW / 2;
+      const cx = computeLaneCenterX(i, this.stageX, this.laneW, this.layoutStyle);
       const laneCol = hexToNumber(this.opts.skin.colors.lanes[i], KF_CYAN);
       this.laneColors[i] = laneCol;
       if (pressed) {
         this.beamAlpha[i] = maxBeamAlpha;
-        if (!this.prevPressed[i]) this.particles.spawnRing(cx, this.receptorY, laneCol, this.laneW * 0.2);
+        if (!this.prevPressed[i]) this.particles.spawnRing(cx, this.receptorY, laneCol, this.laneW * 0.2, 0.18, this.opts.skin.shape === 'diamond' ? 'diamond' : 'orb');
       } else {
         this.beamAlpha[i] = this.opts.reduceMotion ? 0 : Math.max(0, this.beamAlpha[i] - dtSeconds * 6.5);
       }
@@ -257,11 +253,11 @@ export class ManiaRenderer {
     this.keyOverlay.update(snapshot.lanePressed, snapshot.lanePressCounts, snapshot.kps, this.opts.skin.colors.lanes, borderColor, dtSeconds);
 
     layoutManiaNotes({
-      notes, activeNoteIds: frame.activeNoteIds, heldNoteIds: frame.heldNoteIds, goldNoteIds: frame.goldNoteIds,
+      notes, startIdx: frame.startIdx, activeNoteIds: frame.activeNoteIds, heldNoteIds: frame.heldNoteIds, goldNoteIds: frame.goldNoteIds,
       notesPool: this.ensurePool(this.noteSpritePool, 140, this.textures.notes[0]),
       bodyPool: this.ensurePool(this.lnBodyPool, 64, this.textures.lnBodies[0]),
       capPool: this.ensurePool(this.lnCapPool, 64, this.textures.lnCaps[0]),
-      textures: this.textures, skin: this.opts.skin, particles: this.particles,
+      textures: this.textures, skin: this.opts.skin, layoutStyle: this.layoutStyle, particles: this.particles,
       stageX: this.stageX, laneW: this.laneW, receptorY: this.receptorY, recH: this.recH,
       clipMinY: this.clipMinY, clipMaxY: this.clipMaxY, height: this.height,
       dir, pxPerMs, nowPos, scrollPosFn, hidden: Boolean(frame.hidden), reduceMotion: this.opts.reduceMotion,
@@ -269,13 +265,16 @@ export class ManiaRenderer {
     });
 
     const comboY = Math.round(this.opts.upscroll ? this.height * 0.57 : this.height * 0.31);
-    this.feedback.checkComboMilestone(snapshot.combo, hexToNumber(this.opts.skin.colors.accent, KF_CYAN));
+    this.feedback.checkComboMilestone(snapshot.combo, accentColor);
     this.feedback.update({
       stageX: this.stageX, laneW: this.laneW, height: this.height, receptorY: this.receptorY, recH: this.recH,
       comboY, heldLanes: this.heldLanes, laneColors: this.laneColors, songTimeMs: snapshot.songTimeMs, dtSeconds,
+      shape: this.opts.skin.shape,
     });
-
-    drawManiaLaneCover(this.coverGfx, this.stageX, stageW, this.height, this.opts.laneCoverPct, this.opts.upscroll);
+    if (this.coverDirty) {
+      this.coverDirty = false;
+      drawManiaLaneCover(this.coverGfx, this.stageX, this.stageW, this.height, this.opts.laneCoverPct, this.opts.upscroll);
+    }
     this.hud.update(snapshot, dtSeconds);
     this.errorBar.update(snapshot.recentErrors, snapshot.songTimeMs, snapshot.meanErrorMs);
     this.particles.update(dtSeconds);
@@ -286,7 +285,7 @@ export class ManiaRenderer {
   }
 
   destroy(): void {
-    this.rivalHighway?.destroy();
+    this.rivalHighway?.destroy(); this.barlines.destroy();
     this.backdrop.destroy(); this.feedback.destroy(); this.liveFx.destroy();
     this.particles.destroy(); this.errorBar.destroy(); this.keyOverlay.destroy();
     this.hud.destroy(); this.textures.destroy(); this.root.destroy({ children: true });

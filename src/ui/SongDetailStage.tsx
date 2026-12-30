@@ -4,6 +4,7 @@ import type { DifficultyStats, DifficultySummary, ModFlags, SongSummary } from '
 import type { GradeType } from '../types/replay';
 import { getExportOszUrl, subscribeJobEvents, upgradeSongToNeural } from '../api/client';
 import { NpsSparkline } from './NpsSparkline';
+import { SongVideoButton } from './SongVideoButton';
 import { formatCount, formatMapperLabel, formatStars, formatTime, gradeColor, scrollSpeedToMs } from './format';
 
 const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: string }> = [
@@ -130,6 +131,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
             {bestGrade && (
               <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>Best {bestGrade}</span>
             )}
+            <SongVideoButton song={song} onUpdated={props.onSongUpgraded} />
           </div>
 
           <h1 className="kf-track-title" title={song.title}>{song.title}</h1>

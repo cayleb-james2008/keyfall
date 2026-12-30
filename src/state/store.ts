@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_MODS, type ModFlags } from '../types/beatmap';
 import type { GameResult, GradeType, ReplayData } from '../types/replay';
-import type { HitsoundPackId, SkinConfig } from '../types/skin';
+import type { HitsoundPackId, SkinConfig, VisualMode } from '../types/skin';
 
 export interface LocalScoreEntry {
   songId: string;
@@ -23,7 +23,8 @@ export interface KeyfallState {
   upscroll: boolean;
   audioOffsetMs: number; // -250..250
   laneCoverPct: number; // 0..60
-  bgDimPct: number; // 0..95, default 75
+  bgDimPct: number; // 0..95, default 60
+  visualMode: VisualMode;
   masterVolume: number; // 0..1
   musicVolume: number; // 0..1
   hitsoundVolume: number; // 0..1
@@ -47,6 +48,7 @@ export interface KeyfallState {
   setAudioOffsetMs: (offsetMs: number) => void;
   setLaneCoverPct: (pct: number) => void;
   setBgDimPct: (pct: number) => void;
+  setVisualMode: (mode: VisualMode) => void;
   setVolumes: (partial: Partial<{ masterVolume: number; musicVolume: number; hitsoundVolume: number; muted: boolean }>) => void;
   setHitsoundPack: (pack: HitsoundPackId) => void;
   setActiveSkinId: (id: string) => void;
@@ -77,13 +79,14 @@ export const useKeyfallStore = create<KeyfallState>()(
       upscroll: false,
       audioOffsetMs: 0,
       laneCoverPct: 0,
-      bgDimPct: 75,
+      bgDimPct: 60,
+      visualMode: 'video',
       masterVolume: 0.85,
       musicVolume: 0.8,
       hitsoundVolume: 0.7,
       muted: false,
       hitsoundPack: 'soft-thock',
-      activeSkinId: 'kurogane-bar',
+      activeSkinId: 'obsidian-diamond',
       customSkins: [],
       circuitEnabled: true,
       useMapSkins: true,
@@ -121,6 +124,7 @@ export const useKeyfallStore = create<KeyfallState>()(
       setAudioOffsetMs: (offsetMs) => set({ audioOffsetMs: Math.max(-250, Math.min(250, Math.round(offsetMs))) }),
       setLaneCoverPct: (pct) => set({ laneCoverPct: Math.max(0, Math.min(60, Math.round(pct))) }),
       setBgDimPct: (pct) => set({ bgDimPct: Math.max(0, Math.min(95, Math.round(pct))) }),
+      setVisualMode: (visualMode) => set({ visualMode }),
 
       setVolumes: (partial) => set((s) => ({ ...s, ...partial })),
       setHitsoundPack: (pack) => set({ hitsoundPack: pack }),
@@ -138,7 +142,7 @@ export const useKeyfallStore = create<KeyfallState>()(
       removeCustomSkin: (id) =>
         set((s) => ({
           customSkins: s.customSkins.filter((k) => k.id !== id),
-          activeSkinId: s.activeSkinId === id ? 'kurogane-bar' : s.activeSkinId,
+          activeSkinId: s.activeSkinId === id ? 'obsidian-diamond' : s.activeSkinId,
         })),
 
       setMods: (partial) =>
@@ -208,6 +212,7 @@ export const useKeyfallStore = create<KeyfallState>()(
         audioOffsetMs: s.audioOffsetMs,
         laneCoverPct: s.laneCoverPct,
         bgDimPct: s.bgDimPct,
+        visualMode: s.visualMode,
         masterVolume: s.masterVolume,
         musicVolume: s.musicVolume,
         hitsoundVolume: s.hitsoundVolume,

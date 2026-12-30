@@ -13,6 +13,8 @@ const SPARK_POOL = 48;
 const ARC_POOL = 4;
 const SHIELD_POOL = 4;
 const ARC_SEGMENTS = 9;
+const STAGGER_SLOTS = 3;
+const STAGGER_STEP_PX = 22;
 const HEX_ANGLES = new Float32Array(6);
 for (let i = 0; i < 6; i++) HEX_ANGLES[i] = (Math.PI / 3) * i - Math.PI / 6;
 
@@ -25,6 +27,7 @@ export class LiveIncrementalFx {
   private readonly sparks: SparkSlot[] = [];
   private readonly arcs: ArcSlot[] = [];
   private readonly shields: ShieldSlot[] = [];
+  private readonly laneStagger = new Uint8Array(4);
   private popCursor = 0; private sparkCursor = 0; private arcCursor = 0; private shieldCursor = 0;
   private reduceMotion = false; private gfxDirty = false;
 
@@ -32,8 +35,8 @@ export class LiveIncrementalFx {
     this.container.eventMode = 'none';
     this.container.addChild(this.fxGfx, this.popLayer);
     const style = new TextStyle({
-      fontFamily: FONT_DISPLAY, fontSize: 18, fontWeight: '700', fill: '#FFFFFF',
-      stroke: { color: '#050507', width: 4, join: 'round' }, letterSpacing: 0.5,
+      fontFamily: FONT_DISPLAY, fontSize: 17, fontWeight: '700', fill: '#FFFFFF',
+      stroke: { color: '#050507', width: 4, join: 'round' }, letterSpacing: 0.4,
     });
     for (let i = 0; i < POP_POOL; i++) {
       const node = new Text({ text: '', style });
@@ -58,16 +61,31 @@ export class LiveIncrementalFx {
   private spawnPop(x: number, y: number, text: string, tint: number, scale: number, maxLife: number): void {
     const slot = this.pops[this.popCursor];
     this.popCursor = (this.popCursor + 1) % POP_POOL;
-    slot.active = true; slot.x = x; slot.y = y; slot.vy = this.reduceMotion ? -14 : -58;
+    slot.active = true; slot.x = x; slot.y = y; slot.vy = this.reduceMotion ? -14 : -54;
     slot.life = 0; slot.maxLife = maxLife; slot.baseScale = scale;
     slot.node.text = text; slot.node.tint = tint;
     slot.node.position.set(x, y);
-    slot.node.scale.set(this.reduceMotion ? scale : scale * 1.24);
+    slot.node.scale.set(this.reduceMotion ? scale : scale * 1.2);
     slot.node.alpha = 1; slot.node.visible = true;
   }
 
-  triggerPulsePop(x: number, y: number, text: string, isGold: boolean, targetX: number, targetY: number): void {
-    this.spawnPop(x, y, text, isGold ? KF_GOLD : KF_INK, isGold ? 1.18 : 0.92, isGold ? 0.72 : 0.56);
+  triggerPulsePop(
+    x: number,
+    y: number,
+    text: string,
+    isGold: boolean,
+    targetX: number,
+    targetY: number,
+    laneIndex?: number,
+    staggerDir: -1 | 1 = -1,
+  ): void {
+    let popY = y;
+    if (laneIndex !== undefined && laneIndex >= 0 && laneIndex < 4) {
+      const slot = this.laneStagger[laneIndex];
+      this.laneStagger[laneIndex] = (slot + 1) % STAGGER_SLOTS;
+      popY = y + staggerDir * slot * STAGGER_STEP_PX;
+    }
+    this.spawnPop(x, popY, text, isGold ? KF_GOLD : KF_INK, isGold ? 1.12 : 0.9, isGold ? 0.68 : 0.54);
     if (this.reduceMotion) return;
     const count = isGold ? 3 : 2;
     const color = isGold ? KF_GOLD : KF_CYAN;
@@ -75,9 +93,9 @@ export class LiveIncrementalFx {
       const s = this.sparks[this.sparkCursor];
       this.sparkCursor = (this.sparkCursor + 1) % SPARK_POOL;
       const spread = (i - (count - 1) / 2) * 44;
-      s.active = true; s.x0 = x + (Math.random() - 0.5) * 14; s.y0 = y;
+      s.active = true; s.x0 = x + (Math.random() - 0.5) * 14; s.y0 = popY;
       s.cx = (x + targetX) * 0.5 + spread + (Math.random() - 0.5) * 32;
-      s.cy = Math.min(y, targetY) - 48 - Math.random() * 58;
+      s.cy = Math.min(popY, targetY) - 48 - Math.random() * 58;
       s.x1 = targetX; s.y1 = targetY; s.life = 0;
       s.maxLife = 0.42 + i * 0.06; s.size = isGold ? 3.8 : 2.6; s.color = color;
     }
@@ -98,7 +116,7 @@ export class LiveIncrementalFx {
     const slot = this.shields[this.shieldCursor];
     this.shieldCursor = (this.shieldCursor + 1) % SHIELD_POOL;
     slot.active = true; slot.x = x; slot.y = y; slot.life = 0; slot.maxLife = 0.38;
-    this.spawnPop(x, y - 22, 'SHIELD', KF_CYAN, 1.12, 0.68);
+    this.spawnPop(x, y - 30, 'SHIELD', KF_CYAN, 1.08, 0.64);
   }
 
   update(dtSeconds: number): void {
@@ -111,7 +129,7 @@ export class LiveIncrementalFx {
       if (t >= 1) { p.active = false; p.node.visible = false; continue; }
       p.y += p.vy * (1 - t * 0.55) * dt;
       p.node.position.set(p.x, p.y);
-      p.node.scale.set(this.reduceMotion ? p.baseScale : p.baseScale * (1 + (1 - easeOutCubic(Math.min(1, t * 4))) * 0.24));
+      p.node.scale.set(this.reduceMotion ? p.baseScale : p.baseScale * (1 + (1 - easeOutCubic(Math.min(1, t * 4))) * 0.22));
       p.node.alpha = t < 0.65 ? 1 : clamp((1 - t) / 0.35, 0, 1);
     }
 
@@ -184,6 +202,7 @@ export class LiveIncrementalFx {
     for (let i = 0; i < SPARK_POOL; i++) this.sparks[i].active = false;
     for (let i = 0; i < ARC_POOL; i++) this.arcs[i].active = false;
     for (let i = 0; i < SHIELD_POOL; i++) this.shields[i].active = false;
+    this.laneStagger.fill(0);
     this.fxGfx.clear(); this.gfxDirty = false;
   }
 

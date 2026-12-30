@@ -1,5 +1,13 @@
 export type NoteShape = 'bar' | 'orb' | 'arrow' | 'diamond';
 
+export type KeyStyle = 'faceted-gem' | 'chevron-kite' | 'hollow-prism' | 'glass-orb' | 'vinyl-disc' | 'neon-ring';
+
+export type StageLayoutStyle = 'monolith-center' | 'arcade-cab' | 'minimal-glass' | 'split-deck' | 'cinema-widescreen';
+
+export type LnStyle = 'beam' | 'rail' | 'braid';
+
+export type VisualMode = 'video' | 'album-glow' | 'minimal';
+
 export type HitsoundPackId =
   | 'soft-thock'
   | 'crisp-click'
@@ -47,6 +55,11 @@ export interface SkinConfig {
   glowIntensity: number; // 0..1
   noteHeightRatio: number; // 0.3..1.4 for bar/arrow/orb scaling
   laneWidthPx: number; // base width in 1080p logical px
+  keyStyle?: KeyStyle;
+  layoutStyle?: StageLayoutStyle;
+  lnStyle?: LnStyle;
+  receptorYRatio?: number;
+  stageAlpha?: number;
   referenceImageUrl?: string;
   createdAt?: number;
 }
