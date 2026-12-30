@@ -23,28 +23,28 @@ export interface AccomplishmentInfo {
 
 const ACCOMPLISHMENT_META: Record<AccomplishmentTier, AccomplishmentInfo> = {
   'all-perfect': {
-    tier: 'all-perfect', headline: 'ALL PERFECT', stamp: 'AP', subline: 'Every single note nailed',
-    primary: '#F4F2ED', secondary: '#FDE047', glowRgba: 'rgba(253, 224, 71, 0.34)', durationMs: 2350, isAce: true,
+    tier: 'all-perfect', headline: 'HYMN PERFECTED', stamp: 'AP', subline: 'The Veiled Sovereign bows its iron crown',
+    primary: '#E4DCCB', secondary: '#D6C390', glowRgba: 'rgba(214, 195, 144, 0.34)', durationMs: 2350, isAce: true,
   },
   'full-combo-s': {
-    tier: 'full-combo-s', headline: 'PURE FULL COMBO', stamp: 'PFC', subline: 'Zero misses, razor precision',
-    primary: '#FBBF24', secondary: '#38BDF8', glowRgba: 'rgba(251, 191, 36, 0.30)', durationMs: 2350, isAce: true,
+    tier: 'full-combo-s', headline: 'UNBROKEN VOW', stamp: 'PFC', subline: 'Not a single key fell to silence',
+    primary: '#D6C390', secondary: '#7F9DF2', glowRgba: 'rgba(214, 195, 144, 0.30)', durationMs: 2350, isAce: true,
   },
   'full-combo': {
-    tier: 'full-combo', headline: 'FULL COMBO', stamp: 'FC', subline: 'Unbroken chain to finish',
-    primary: '#38BDF8', secondary: '#A5F3FC', glowRgba: 'rgba(56, 189, 248, 0.28)', durationMs: 2100, isAce: false,
+    tier: 'full-combo', headline: 'CHAIN HELD', stamp: 'FC', subline: 'Four voices answered as one',
+    primary: '#7F9DF2', secondary: '#E4DCCB', glowRgba: 'rgba(127, 157, 242, 0.28)', durationMs: 2100, isAce: false,
   },
   'clear-high': {
-    tier: 'clear-high', headline: 'STAGE CLEARED', stamp: 'CLEAR', subline: 'Clean run through chart',
-    primary: '#22C55E', secondary: '#86EFAC', glowRgba: 'rgba(34, 197, 94, 0.26)', durationMs: 1850, isAce: false,
+    tier: 'clear-high', headline: 'CHORD ANSWERED', stamp: 'CLEAR', subline: 'The Sanctum remembers your cadence',
+    primary: '#94B594', secondary: '#E4DCCB', glowRgba: 'rgba(148, 181, 148, 0.26)', durationMs: 1850, isAce: false,
   },
   'clear-pass': {
-    tier: 'clear-pass', headline: 'SURVIVED', stamp: 'PASS', subline: 'Held on to the end',
-    primary: '#F59E0B', secondary: '#FCD34D', glowRgba: 'rgba(245, 158, 11, 0.24)', durationMs: 1850, isAce: false,
+    tier: 'clear-pass', headline: 'STILL BREATHING', stamp: 'PASS', subline: 'Heard faintly above the static',
+    primary: '#D6C390', secondary: '#9B9589', glowRgba: 'rgba(214, 195, 144, 0.22)', durationMs: 1850, isAce: false,
   },
   failed: {
-    tier: 'failed', headline: 'TRACK LOST', stamp: 'FAIL', subline: 'Signal dropped mid-song',
-    primary: '#FF3D2E', secondary: '#7F1D1D', glowRgba: 'rgba(255, 61, 46, 0.30)', durationMs: 1750, isAce: false,
+    tier: 'failed', headline: 'SILENCE CLAIMED', stamp: 'FAIL', subline: 'The score shattered beneath your hands',
+    primary: '#DB786E', secondary: '#632927', glowRgba: 'rgba(219, 120, 110, 0.30)', durationMs: 1750, isAce: false,
   },
 };
 

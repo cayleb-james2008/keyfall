@@ -8,7 +8,7 @@ export interface JobEvent {
   stage: string; progress: number; message: string; songId?: string; error?: string; done?: boolean;
 }
 export interface GenerateMapRequest {
-  url?: string; videoUrl?: string; targetModes: GameMode[]; difficulties: string[]; stylePreset: string; engine: 'neural' | 'dsp';
+  url?: string; videoUrl?: string; targetModes: GameMode[]; difficulties: string[]; stylePreset: string; engine: 'stems' | 'neural' | 'dsp';
 }
 export interface ChartRatingReport {
   valid: boolean; mode: string; stars: number; effectiveStars: number; objectCount: number; lnCount: number;
@@ -117,6 +117,11 @@ function normalizeSong(s: SongSummary): SongSummary {
     videoSynced: Boolean(raw.videoSynced ?? raw.video_synced ?? false),
     visuals: raw.visuals as SongVisualSpec | undefined,
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : undefined,
+    category: (raw.category as SongSummary['category']) ?? undefined,
+    themeTag: (raw.themeTag ?? raw.theme_tag) as string | undefined,
+    chapters: Array.isArray(raw.chapters) ? (raw.chapters as SongSummary['chapters']) : undefined,
+    subtitles: Array.isArray(raw.subtitles) ? (raw.subtitles as SongSummary['subtitles']) : undefined,
+    crescendos: Array.isArray(raw.crescendos) ? (raw.crescendos as SongSummary['crescendos']) : undefined,
     difficulties: diffs,
   };
 }
@@ -282,4 +287,11 @@ export async function fetchSongVideo(
     videoTitle: (data.videoTitle ?? data.video_title) as string | undefined,
     videoSourceUrl: (data.videoSourceUrl ?? data.video_source_url) as string | undefined,
   };
+}
+
+export async function startStitchEditsJob(req: { title: string; themeTag?: string; urls: string[]; engine?: 'stems' | 'neural' | 'dsp' }): Promise<{ jobId: string }> {
+  const data = await fetchJson<{ job_id?: string; jobId?: string }>(`${API_BASE}/edits/stitch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
+  const jobId = data.jobId ?? data.job_id;
+  if (!jobId) throw new Error('Backend did not return a job ID');
+  return { jobId };
 }

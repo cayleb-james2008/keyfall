@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameSnapshot } from '../types/replay';
 import type { VisualMode } from '../types/skin';
+import type { EditChapter, EditCrescendo, EditSubtitle } from '../types/beatmap';
+import type { TimingClock } from '../core/timingClock';
 import { formatPulse } from '../incremental/economyMath';
+import { EditCinemaOverlay } from './EditCinemaOverlay';
 import { formatAccuracy, formatScore, gradeColor } from './format';
 import { RivalBossHud } from './RivalBossHud';
 import type { HudDomRefs, LiveIncrementalHudState, RivalBossConfig } from './gameplayTypes';
@@ -17,6 +20,11 @@ interface GameplayViewProps {
   rivalBoss?: RivalBossConfig | null;
   circuitEnabled?: boolean;
   reduceMotion?: boolean;
+  isEditMix?: boolean;
+  chapters?: readonly EditChapter[];
+  subtitles?: readonly EditSubtitle[];
+  crescendos?: readonly EditCrescendo[];
+  clockRef?: React.RefObject<TimingClock | null>;
   songTitle: string; difficultyName: string; offsetToast: string | null; paused: boolean;
   stdKeyLabels?: [string, string]; resumeCountdown?: number | null;
   canvasHostRef: React.RefObject<HTMLDivElement | null>;
@@ -25,7 +33,8 @@ interface GameplayViewProps {
 }
 
 export function GameplayView({
-  snapshot, liveHud, hudDomRefs, videoUrl, videoSynced = false, visualMode = 'video', rivalBoss, circuitEnabled = true, reduceMotion = false, songTitle, difficultyName, offsetToast,
+  snapshot, liveHud, hudDomRefs, videoUrl, videoSynced = false, visualMode = 'video', rivalBoss, circuitEnabled = true, reduceMotion = false,
+  isEditMix = false, chapters, subtitles, crescendos, clockRef, songTitle, difficultyName, offsetToast,
   paused, stdKeyLabels, resumeCountdown, canvasHostRef, onPause, onResume, onRetry, onOpenCalibration, onExit,
 }: GameplayViewProps) {
   const pauseDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -84,6 +93,17 @@ export function GameplayView({
       )}
 
       <div ref={canvasHostRef} className="kf-gameplay-canvas" />
+
+      {isEditMix && clockRef && (
+        <EditCinemaOverlay
+          active={isEditMix}
+          chapters={chapters}
+          subtitles={subtitles}
+          crescendos={crescendos}
+          clockRef={clockRef}
+          reduceMotion={reduceMotion}
+        />
+      )}
 
       {circuitEnabled && rivalBoss && liveHud && (
         <RivalBossHud

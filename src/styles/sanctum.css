@@ -1,0 +1,197 @@
+/* Keyfall — Veiled Sovereign & Sanctum Lore Surfaces */
+
+@keyframes kf-sovereign-breathe {
+  0%, 100% {
+    opacity: 0.06;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 0.11;
+    transform: translate(-50%, -50%) scale(1.03);
+  }
+}
+
+/* Top-nav Sovereign medallion button */
+.kf-sovereign-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(228, 220, 203, 0.22);
+  background: linear-gradient(120deg, rgba(228, 220, 203, 0.06), rgba(127, 157, 242, 0.10));
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 180ms var(--ease-out), background 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.kf-sovereign-chip:hover {
+  border-color: var(--cobalt);
+  background: linear-gradient(120deg, rgba(214, 195, 144, 0.12), rgba(127, 157, 242, 0.18));
+  transform: translateY(-1px);
+}
+
+.kf-sovereign-chip img {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid rgba(214, 195, 144, 0.45);
+  box-shadow: 0 0 10px rgba(127, 157, 242, 0.25);
+}
+
+/* Museum-grade 2-column Codex modal */
+.kf-codex-dialog {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) 1.35fr;
+  gap: 24px;
+  width: min(920px, 94vw);
+  max-height: 86vh;
+  padding: 24px;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline-strong);
+  background:
+    radial-gradient(circle at 18% 12%, rgba(127, 157, 242, 0.11), transparent 46%),
+    radial-gradient(circle at 86% 90%, rgba(214, 195, 144, 0.07), transparent 42%),
+    var(--surface);
+  color: var(--ink);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.kf-codex-dialog__plate {
+  position: relative;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(214, 195, 144, 0.24);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.kf-codex-dialog__plate img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: contrast(1.06) saturate(0.92);
+}
+
+.kf-codex-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.kf-codex-dialog__tablet {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  background: rgba(23, 26, 38, 0.65);
+}
+
+.kf-codex-dialog__tablet[data-locked='true'] {
+  opacity: 0.56;
+  border-style: dashed;
+}
+
+/* Compact AI Weaver header strip inside forge/import modals */
+.kf-forge-sovereign {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(127, 157, 242, 0.26);
+  background: linear-gradient(90deg, rgba(127, 157, 242, 0.10), rgba(13, 15, 23, 0.45));
+}
+
+.kf-forge-sovereign img {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid rgba(214, 195, 144, 0.4);
+  flex-shrink: 0;
+}
+
+.kf-forge-sovereign__title {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.kf-forge-sovereign__whisper {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+/* Clickable lore whisper in SongDetailStage */
+.kf-sovereign-whisper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: rgba(13, 15, 23, 0.62);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.kf-sovereign-whisper:hover {
+  border-color: var(--gold);
+  color: var(--ink);
+}
+
+/* Low-opacity breathing seal behind SongOutroOverlay */
+.kf-sovereign-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(440px, 68vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.08;
+  border-radius: 999px;
+  overflow: hidden;
+  filter: grayscale(0.45) contrast(1.15);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.9) 34%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.9) 34%, transparent 72%);
+  animation: kf-sovereign-breathe 6s ease-in-out infinite;
+}
+
+.kf-sovereign-watermark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 720px) {
+  .kf-codex-dialog {
+    grid-template-columns: 1fr;
+    max-height: 90vh;
+    padding: 16px;
+  }
+
+  .kf-codex-dialog__plate {
+    max-height: 220px;
+  }
+}

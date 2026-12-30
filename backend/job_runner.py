@@ -13,6 +13,7 @@ from .map_qa import validate_and_repair
 from .map_visuals import enrich_song_meta
 from .mapper_musical import generate_mania_dsp, generate_std_dsp
 from .mapper_neural import NeuralMapperError, generate_with_mapperatorinator
+from .mapper_stems import generate_stem_4k_chart
 from .timing_analyzer import analyze_timing
 from .video_visuals import fetch_song_video
 
@@ -70,92 +71,66 @@ async def run_generation_job(
 
         diff_entries: list[dict] = []
         used_engine = engine_choice
-        total_tasks = max(1, len(modes) * len(difficulties))
-        done_tasks = 0
+        stem_mapped = False
+        use_single_stem = engine_choice == "stems" and "standard" not in modes
 
         async with gpu_semaphore:
-            for mode in modes:
-                for diff_name in difficulties:
-                    pct = 0.30 + 0.62 * (done_tasks / total_tasks)
-                    version = f"{'4K' if mode == 'mania' else 'Std'} {diff_name}"
-                    job.push(
-                        f"Mapping {version}",
-                        pct,
-                        f"Generating {version} with {engine_choice}...",
-                        song_id=ingested.song_id,
-                    )
-                    osu_raw = ""
-                    actual_engine = "musical-dsp"
-                    if engine_choice == "neural":
-                        star = TARGET_STARS.get((mode, diff_name), 3.8)
-                        try:
-                            res = await asyncio.to_thread(
-                                generate_with_mapperatorinator,
-                                ingested.audio_path,
-                                mode,
-                                star,
-                                ingested.title,
-                                ingested.artist,
-                                version,
-                                timing,
+            if use_single_stem:
+                job.push("Separating stems & mapping 4K", 0.35, "Building Signature 4K chart...", song_id=ingested.song_id)
+                res = await asyncio.to_thread(generate_stem_4k_chart, ingested.audio_path, ingested.title, ingested.artist, timing)
+                qa = validate_and_repair(res.osu_text, auto_repair=True)
+                if not qa.valid:
+                    raise RuntimeError(f"Generated map failed QA for Signature 4K: {', '.join(qa.issues)}")
+                (ingested.song_dir / "signature-4k.osu").write_text(qa.osu_text, encoding="utf-8")
+                diff_entries.append({
+                    "id": "signature-4k", "name": "4K", "mode": "mania", "stars": qa.stars,
+                    "objectCount": qa.object_count, "lnCount": qa.ln_count,
+                    "file": "signature-4k.osu", "engine": res.engine, "stemMapped": True,
+                })
+                used_engine, stem_mapped = res.engine, True
+            else:
+                total_tasks, done_tasks = max(1, len(modes) * len(difficulties)), 0
+                for mode in modes:
+                    for diff_name in difficulties:
+                        pct = 0.30 + 0.62 * (done_tasks / total_tasks)
+                        version = f"{'4K' if mode == 'mania' else 'Std'} {diff_name}"
+                        job.push(f"Mapping {version}", pct, f"Generating {version} with {engine_choice}...", song_id=ingested.song_id)
+                        osu_raw, actual_engine = "", "musical-dsp"
+                        if engine_choice == "neural":
+                            star = TARGET_STARS.get((mode, diff_name), 3.8)
+                            try:
+                                res = await asyncio.to_thread(
+                                    generate_with_mapperatorinator, ingested.audio_path, mode, star,
+                                    ingested.title, ingested.artist, version, timing,
+                                )
+                                osu_raw, actual_engine = res.osu_text, res.engine
+                            except NeuralMapperError as exc:
+                                logger.warning("Neural mapper failed (%s), falling back to DSP", exc)
+                                job.push(f"Fallback {version}", pct, "Neural AI unavailable; using Fast Musical DSP fallback.")
+                        if not osu_raw:
+                            gen = (
+                                await asyncio.to_thread(generate_mania_dsp, ingested.audio_path, ingested.title, ingested.artist, diff_name, timing, style)
+                                if mode == "mania"
+                                else await asyncio.to_thread(generate_std_dsp, ingested.audio_path, ingested.title, ingested.artist, diff_name, timing)
                             )
-                            osu_raw = res.osu_text
-                            actual_engine = res.engine
-                        except NeuralMapperError as exc:
-                            logger.warning("Neural mapper failed (%s), falling back to DSP", exc)
-                            job.push(
-                                f"Fallback {version}",
-                                pct,
-                                "Neural AI unavailable; using Fast Musical DSP fallback.",
-                            )
-                    if not osu_raw:
-                        gen = (
-                            await asyncio.to_thread(
-                                generate_mania_dsp,
-                                ingested.audio_path,
-                                ingested.title,
-                                ingested.artist,
-                                diff_name,
-                                timing,
-                                style,
-                            )
-                            if mode == "mania"
-                            else await asyncio.to_thread(
-                                generate_std_dsp,
-                                ingested.audio_path,
-                                ingested.title,
-                                ingested.artist,
-                                diff_name,
-                                timing,
-                            )
-                        )
-                        osu_raw = gen.osu_text
-                        actual_engine = gen.engine
+                            osu_raw, actual_engine = gen.osu_text, gen.engine
+                        if mode == "mania":
+                            osu_raw = polish_mania_chart(osu_raw, diff_name)
+                        qa = validate_and_repair(osu_raw, auto_repair=True)
+                        if not qa.valid:
+                            raise RuntimeError(f"Generated map failed QA for {version}: {', '.join(qa.issues)}")
+                        diff_id = slugify(f"{mode}-{diff_name}", fallback=f"diff-{done_tasks}")
+                        fname = f"{diff_id}.osu"
+                        (ingested.song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
+                        diff_entries.append({
+                            "id": diff_id, "name": version, "mode": mode, "stars": qa.stars,
+                            "objectCount": qa.object_count, "lnCount": qa.ln_count, "file": fname, "engine": actual_engine,
+                        })
+                        used_engine = actual_engine
+                        done_tasks += 1
 
-                    if mode == "mania":
-                        osu_raw = polish_mania_chart(osu_raw, diff_name)
-                    qa = validate_and_repair(osu_raw, auto_repair=True)
-                    if not qa.valid:
-                        raise RuntimeError(
-                            f"Generated map failed QA for {version}: {', '.join(qa.issues)}"
-                        )
-                    diff_id = slugify(f"{mode}-{diff_name}", fallback=f"diff-{done_tasks}")
-                    fname = f"{diff_id}.osu"
-                    (ingested.song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
-                    diff_entries.append({
-                        "id": diff_id,
-                        "name": version,
-                        "mode": mode,
-                        "stars": qa.stars,
-                        "objectCount": qa.object_count,
-                        "lnCount": qa.ln_count,
-                        "file": fname,
-                        "engine": actual_engine,
-                    })
-                    used_engine = actual_engine
-                    done_tasks += 1
-
-        diff_entries = sort_and_relabel_difficulties(ingested.song_dir, diff_entries)
+        if not stem_mapped:
+            diff_entries = sort_and_relabel_difficulties(ingested.song_dir, diff_entries)
         meta = {
             "id": ingested.song_id,
             "title": ingested.title,
@@ -169,6 +144,7 @@ async def run_generation_job(
             "sourceUrl": ingested.source_url,
             "engine": used_engine,
             "ergonomicV1": True,
+            "stemMapped": stem_mapped,
             "audioUrl": f"/api/library/{ingested.song_id}/audio",
             "coverUrl": f"/api/library/{ingested.song_id}/cover",
             "difficulties": diff_entries,

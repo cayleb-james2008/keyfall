@@ -1,0 +1,170 @@
+/* Keyfall — Cinema Overlay for Stitched Edit Journeys
+ * GPU-composited properties only (opacity, transform). Zero per-frame layout.
+ */
+
+.kf-cinema-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Anamorphic subtle hairline cinema bars */
+.kf-cinema-bar {
+  position: absolute; left: 0; right: 0; height: clamp(18px, 3vh, 30px);
+  background: linear-gradient(to bottom, rgba(5, 5, 7, 0.92), rgba(5, 5, 7, 0.56) 72%, transparent);
+  z-index: 2;
+}
+.kf-cinema-bar--top { top: 0; border-bottom: 1px solid rgba(244, 242, 237, 0.08); }
+.kf-cinema-bar--bottom {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(5, 5, 7, 0.94), rgba(5, 5, 7, 0.6) 72%, transparent);
+  border-top: 1px solid rgba(244, 242, 237, 0.08);
+}
+
+/* Warm golden / bone radial edge bloom driven by crescendo opacity */
+.kf-cinema-bloom {
+  position: absolute; inset: 0; opacity: 0;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 50%, transparent 38%, rgba(214, 195, 144, 0.22) 72%, rgba(235, 178, 92, 0.42) 100%),
+    radial-gradient(circle at 50% 0%, rgba(251, 247, 236, 0.14), transparent 46%);
+  transition: opacity 280ms var(--ease-out); will-change: opacity; z-index: 1;
+}
+
+/* Top-left chapter whisper banner (never covers 4K note highway) */
+.kf-cinema-chapter {
+  position: absolute;
+  top: 96px;
+  left: 24px;
+  transform: translate3d(0, -6px, 0);
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(34vw, 460px);
+  padding: 6px 12px;
+  background: rgba(5, 5, 7, 0.72);
+  border: 1px solid rgba(244, 242, 237, 0.14);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  color: rgba(244, 242, 237, 0.88);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 480ms var(--ease-out), transform 560ms var(--ease-out);
+  will-change: opacity, transform;
+  z-index: 3;
+}
+
+.kf-cinema-chapter[data-visible='true'] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.kf-cinema-chapter-idx {
+  color: #f4d9a6;
+  font-weight: 600;
+}
+
+.kf-cinema-chapter-creator {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.kf-cinema-chapter-quote {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  color: rgba(244, 242, 237, 0.76);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Lower cinema margin speech subtitle (stays cleanly below Hit-Error Bar) */
+.kf-cinema-subtitle-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  width: min(76vw, 1080px);
+  transform: translate3d(-50%, 0, 0);
+  display: flex;
+  justify-content: center;
+  text-align: center;
+  z-index: 4;
+}
+
+.kf-cinema-subtitle {
+  margin: 0;
+  padding: 4px 18px;
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: clamp(16px, 1.45vw, 22px);
+  line-height: 1.22;
+  letter-spacing: 0.015em;
+  font-weight: 500;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.96),
+    0 4px 22px rgba(0, 0, 0, 0.92),
+    0 0 28px rgba(5, 5, 7, 0.85);
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition:
+    opacity 260ms var(--ease-out),
+    transform 320ms var(--ease-out),
+    color 220ms var(--ease-out),
+    letter-spacing 280ms var(--ease-out);
+  will-change: opacity, transform;
+}
+
+.kf-cinema-subtitle[data-visible='true'] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.kf-cinema-subtitle[data-intensity='whisper'] {
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(16px, 1.85vw, 24px);
+  letter-spacing: 0.04em;
+  color: rgba(244, 242, 237, 0.82);
+}
+
+.kf-cinema-subtitle[data-intensity='speech'] {
+  font-style: normal;
+  font-weight: 500;
+  color: #f4f2ed;
+}
+
+.kf-cinema-subtitle[data-intensity='climax'] {
+  font-weight: 700; letter-spacing: 0.055em; color: #fff6e0;
+  text-shadow: 0 0 18px rgba(255, 214, 146, 0.62), 0 2px 8px rgba(0, 0, 0, 0.98), 0 6px 28px rgba(0, 0, 0, 0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kf-cinema-chapter,
+  .kf-cinema-subtitle,
+  .kf-cinema-bloom {
+    transition: none;
+    transform: translate3d(-50%, 0, 0);
+  }
+  .kf-cinema-subtitle {
+    transform: none;
+  }
+}
+
+.kf-cinema-overlay[data-reduce-motion='true'] .kf-cinema-chapter,
+.kf-cinema-overlay[data-reduce-motion='true'] .kf-cinema-subtitle,
+.kf-cinema-overlay[data-reduce-motion='true'] .kf-cinema-bloom {
+  transition: none;
+}

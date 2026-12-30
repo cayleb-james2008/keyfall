@@ -18,11 +18,13 @@ from .jobs import create_job, stream_job_events
 from .library import export_osz_bytes, import_osz_bytes, list_library
 from .skin_forge import generate_skin_from_references, import_osk_bundle, list_skins
 from .upgrade_runner import run_upgrade_neural_job
+from .edit_routes import edit_router
 from .video_routes import video_router
 
 config.ensure_dirs()
 app = FastAPI(title="Keyfall AI Backend", version="0.1.0")
 app.include_router(video_router)
+app.include_router(edit_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -202,22 +204,21 @@ async def api_generate_map(
     artist: str | None = Form(default=None),
     modes: str | None = Form(default=None),
     mode: str | None = Form(default=None),
-    difficulties: str = Form(default="Normal,Hard,Expert"),
-    engine: str = Form(default="neural"),
+    difficulties: str = Form(default="Signature"),
+    engine: str = Form(default="stems"),
     style: str = Form(default="balanced"),
     video_url: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
 ) -> dict:
-    raw_modes = modes if modes is not None and modes.strip() else (mode or "mania,standard")
+    raw_modes = modes if modes is not None and modes.strip() else (mode or "mania")
     mode_list = _parse_modes(raw_modes)
     diff_list = [
         d.strip().title()
         for d in difficulties.split(",")
-        if d.strip().title() in {"Normal", "Hard", "Expert"}
-    ] or ["Normal", "Hard"]
-    engine_choice = (
-        "dsp" if engine.strip().lower() in {"dsp", "musical-dsp", "fast"} else "neural"
-    )
+        if d.strip().title() in {"Signature", "Normal", "Hard", "Expert"}
+    ] or ["Signature"]
+    eng_raw = engine.strip().lower()
+    engine_choice = "dsp" if eng_raw in {"dsp", "musical-dsp", "fast"} else ("neural" if eng_raw in {"neural", "mapperatorinator"} else "stems")
 
     upload_bytes = None
     upload_name = None

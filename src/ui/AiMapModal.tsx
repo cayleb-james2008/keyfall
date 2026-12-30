@@ -9,6 +9,7 @@ import {
   type JobEvent,
 } from '../api/client';
 import { AiMapOptions } from './AiMapOptions';
+import { SOVEREIGN_FORGE_WHISPERS } from '../lore/sovereignLore';
 
 interface AiMapModalProps {
   open: boolean;
@@ -40,10 +41,6 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [oszFile, setOszFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [targetMode, setTargetMode] = useState<'mania' | 'std' | 'both'>('both');
-  const [difficulties, setDifficulties] = useState<string[]>(['Normal', 'Hard']);
-  const [stylePreset, setStylePreset] = useState('Balanced');
-  const [engine, setEngine] = useState<'neural' | 'dsp'>('neural');
 
   const [busy, setBusy] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -79,9 +76,6 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
     }
   };
 
-  const toggleDiff = (d: string) =>
-    setDifficulties((p) => (p.includes(d) ? (p.length > 1 ? p.filter((x) => x !== d) : p) : [...p, d]));
-
   const trackJob = (jobId: string) => {
     cleanupSseRef.current?.();
     cleanupSseRef.current = subscribeJobEvents(
@@ -115,7 +109,10 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
     setCompletedSongId(null);
     setJobEvent(null);
     setElapsedSec(0);
-    const modes: GameMode[] = targetMode === 'both' ? ['mania', 'std'] : [targetMode];
+    const modes: GameMode[] = ['mania'];
+    const difficulties = ['Signature'];
+    const stylePreset = 'Balanced';
+    const engine = 'stems' as const;
 
     try {
       setBusy(true);
@@ -169,6 +166,13 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
       </div>
 
       <div className="kf-modal-body">
+        <div className="kf-forge-sovereign">
+          <img src="/mascot/sovereign-seal.webp" alt="" />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span className="kf-forge-sovereign__title">THE VEILED SOVEREIGN — AI SCORE WEAVER</span>
+            <span className="kf-forge-sovereign__whisper">{SOVEREIGN_FORGE_WHISPERS[busy ? elapsedSec % SOVEREIGN_FORGE_WHISPERS.length : 0]}</span>
+          </div>
+        </div>
         <div className="kf-seg" role="tablist" aria-label="Song source" style={{ width: 'fit-content' }}>
           {TABS.map((item) => (
             <button
@@ -241,18 +245,7 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
         )}
 
         {tab !== 'osz' && (
-          <AiMapOptions
-            targetMode={targetMode}
-            engine={engine}
-            difficulties={difficulties}
-            stylePreset={stylePreset}
-            videoUrl={videoUrl}
-            onTargetMode={setTargetMode}
-            onEngine={setEngine}
-            onToggleDiff={toggleDiff}
-            onStylePreset={setStylePreset}
-            onVideoUrl={setVideoUrl}
-          />
+          <AiMapOptions videoUrl={videoUrl} onVideoUrl={setVideoUrl} />
         )}
 
         {jobEvent && !error && (

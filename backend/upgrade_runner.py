@@ -1,4 +1,4 @@
-"""Upgrade an existing local library song in-place with Mapperatorinator AI."""
+"""Upgrade an existing local library song in-place to a Signature 4-Stem 4K chart."""
 
 from __future__ import annotations
 
@@ -6,27 +6,18 @@ import asyncio
 import logging
 
 from .audio_ingest import safe_song_dir
-from .chart_ergonomics import polish_mania_chart
 from .jobs import get_job, gpu_semaphore
-from .library import load_song_meta, sort_and_relabel_difficulties
+from .library import load_song_meta
 from .map_qa import validate_and_repair
 from .map_visuals import enrich_song_meta
-from .mapper_neural import generate_with_mapperatorinator
+from .mapper_stems import generate_stem_4k_chart
 from .timing_analyzer import analyze_timing
 
 logger = logging.getLogger(__name__)
 
-UPGRADE_PLAN = [
-    ("mania", "Normal", "4K Normal", "mania-normal", 1.8, 0.14),
-    ("mania", "Hard", "4K Hard", "mania-hard", 2.8, 0.18),
-    ("mania", "Expert", "4K Expert", "mania-expert", 3.9, 0.24),
-    ("standard", "Normal", "Std Normal", "standard-normal", 2.4, None),
-    ("standard", "Hard", "Std Hard", "standard-hard", 3.8, None),
-]
-
 
 async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
-    """Re-map an existing library track using Mapperatorinator under the ROCm lock."""
+    """Re-map an existing library track to its single Signature 4K stem-mapped chart."""
     job = get_job(job_id)
     if job is None:
         return
@@ -39,60 +30,62 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
 
         title = str(meta.get("title") or song_id)
         artist = str(meta.get("artist") or "Unknown Artist")
-        job.push("Analyzing timing", 0.08, f"Preparing {title} for Mapperatorinator AI...", status="running", song_id=song_id)
+        job.push(
+            "Analyzing timing",
+            0.12,
+            f"Preparing {title} for 4-Stem HDemucs mapping...",
+            status="running",
+            song_id=song_id,
+        )
         timing = await asyncio.to_thread(analyze_timing, audio, False)
 
-        new_diffs: list[dict] = []
-        used_engine = "Mapperatorinator-v32-mini"
-        total = len(UPGRADE_PLAN)
-
         async with gpu_semaphore:
-            for idx, (mode, _label, version, diff_id, star, ln_ratio) in enumerate(UPGRADE_PLAN):
-                pct = 0.14 + 0.80 * (idx / total)
-                job.push(f"Upgrading {version}", pct, f"Running Mapperatorinator on {version}...", song_id=song_id)
-                res = await asyncio.to_thread(
-                    generate_with_mapperatorinator,
-                    audio,
-                    mode,
-                    star,
-                    title,
-                    artist,
-                    version,
-                    timing,
-                    ln_ratio,
-                )
-                raw_osu = polish_mania_chart(res.osu_text, _label) if mode == "mania" else res.osu_text
-                qa = validate_and_repair(raw_osu, auto_repair=True)
-                if not qa.valid or qa.object_count == 0:
-                    raise RuntimeError(f"QA failed for {version}: {', '.join(qa.issues)}")
-                fname = f"{diff_id}.osu"
-                (song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
-                new_diffs.append({
-                    "id": diff_id,
-                    "name": version,
-                    "mode": mode,
-                    "stars": qa.stars,
-                    "objectCount": qa.object_count,
-                    "lnCount": qa.ln_count,
-                    "file": fname,
-                    "engine": res.engine,
-                })
-                used_engine = res.engine
+            job.push(
+                "Mapping Signature 4K",
+                0.42,
+                f"Separating stems & mapping Signature 4K for {title}...",
+                song_id=song_id,
+            )
+            res = await asyncio.to_thread(
+                generate_stem_4k_chart,
+                audio,
+                title,
+                artist,
+                timing,
+                meta.get("subtitles"),
+                meta.get("crescendos"),
+            )
+            qa = validate_and_repair(res.osu_text, auto_repair=True)
+            if not qa.valid or qa.object_count == 0:
+                raise RuntimeError(f"QA failed for Signature 4K: {', '.join(qa.issues)}")
+            fname = "signature-4k.osu"
+            (song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
+            entry = {
+                "id": "signature-4k",
+                "name": "4K",
+                "mode": "mania",
+                "stars": qa.stars,
+                "objectCount": qa.object_count,
+                "lnCount": qa.ln_count,
+                "file": fname,
+                "engine": res.engine,
+                "stemMapped": True,
+            }
 
-        ordered = sort_and_relabel_difficulties(song_dir, new_diffs)
-        meta["difficulties"] = ordered
-        meta["engine"] = used_engine
+        meta["difficulties"] = [entry]
+        meta["engine"] = res.engine
         meta["ergonomicV1"] = True
-        job.push("Styling visuals", 0.95, "Crafting per-song visuals & custom skins...", song_id=song_id)
-        meta = await asyncio.to_thread(enrich_song_meta, song_dir, meta)
+        meta["stemMapped"] = True
+        job.push("Styling visuals", 0.92, "Crafting per-song visuals & custom skin...", song_id=song_id)
+        await asyncio.to_thread(enrich_song_meta, song_dir, meta)
         job.push(
             "Complete",
             1.0,
-            f"Upgraded {title} to {used_engine} ({len(ordered)} charts).",
+            f"Upgraded {title} to {res.engine} (Signature 4K).",
             status="done",
             song_id=song_id,
-            engine=used_engine,
+            engine=res.engine,
         )
     except Exception as exc:
-        logger.exception("Neural upgrade job %s failed for %s", job_id, song_id)
+        logger.exception("Stem upgrade job %s failed for %s", job_id, song_id)
         job.push("Failed", 1.0, str(exc), status="error", error=str(exc))
