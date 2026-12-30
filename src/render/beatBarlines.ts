@@ -1,6 +1,6 @@
 import type { Graphics } from 'pixi.js';
 import type { TimingPoint } from '../types/beatmap';
-import { KAIROS_INK } from './colorUtils';
+import { KF_INK } from './colorUtils';
 
 interface RedSection {
   startMs: number;
@@ -101,25 +101,14 @@ export class BeatBarlines {
         if (isDownbeat) {
           g.moveTo(stageX + 1, py).lineTo(stageX + stageW - 1, py).stroke({
             width: 1.5,
-            color: KAIROS_INK,
-            alpha: 0.32,
-          });
-          // Crisp internal calibration ticks hugging left/right side rails on downbeats.
-          g.moveTo(stageX + 1, py).lineTo(stageX + 9, py).stroke({
-            width: 1.5,
-            color: KAIROS_INK,
-            alpha: 0.62,
-          });
-          g.moveTo(stageX + stageW - 9, py).lineTo(stageX + stageW - 1, py).stroke({
-            width: 1.5,
-            color: KAIROS_INK,
-            alpha: 0.62,
+            color: KF_INK,
+            alpha: 0.26,
           });
         } else {
           g.moveTo(stageX + 1, py).lineTo(stageX + stageW - 1, py).stroke({
             width: 1,
-            color: KAIROS_INK,
-            alpha: 0.13,
+            color: KF_INK,
+            alpha: 0.1,
           });
         }
         drawn++;

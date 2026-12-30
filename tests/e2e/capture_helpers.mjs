@@ -47,19 +47,35 @@ export async function auditLayout(page) {
   return page.evaluate(() => {
     const doc = document.documentElement;
     const loadedFonts = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family);
-    const topbar = document.querySelector('.studio-topbar')?.getBoundingClientRect();
-    const detail = document.querySelector('.detail-stage')?.getBoundingClientRect();
-    const list = document.querySelector('.song-list-panel')?.getBoundingClientRect();
-    const centerGap = detail && list ? Math.round(list.left - detail.right) : null;
+    const topbar = document.querySelector('.kf-topbar')?.getBoundingClientRect();
+    const hero = document.querySelector('.kf-hero-stage')?.getBoundingClientRect();
+    const wheel = document.querySelector('.kf-wheel-panel')?.getBoundingClientRect();
+    const cover = document.querySelector('.kf-cover-frame')?.getBoundingClientRect();
+    const coverImg = document.querySelector('.kf-cover-img');
+    const activeSleeve = document.querySelector('.kf-sleeve[aria-selected="true"]');
+    const activeSleeveRect = activeSleeve?.getBoundingClientRect();
+    const activeTransform = activeSleeve ? getComputedStyle(activeSleeve).transform : null;
+    const stageHost = document.querySelector('[data-scene-ready="true"]');
+    const title = document.querySelector('.kf-track-title')?.textContent?.trim() ?? null;
+    const centerGap = hero && wheel ? Math.round(wheel.left - hero.right) : null;
+    const activeClippedLeft = activeSleeveRect && wheel ? Math.round(activeSleeveRect.left - wheel.left) : null;
     return {
       vw: window.innerWidth,
       vh: window.innerHeight,
       overflowX: doc.scrollWidth - doc.clientWidth,
       overflowY: doc.scrollHeight - doc.clientHeight,
       fonts: [...new Set(loadedFonts)],
+      soundfieldMode: stageHost?.getAttribute('data-soundfield-mode') ?? null,
+      selectedTitle: title,
+      topbarHeight: topbar ? Math.round(topbar.height) : null,
       topbarRight: topbar ? Math.round(topbar.right) : null,
+      coverSize: cover ? `${Math.round(cover.width)}x${Math.round(cover.height)}` : null,
+      coverLoaded: Boolean(coverImg && coverImg.complete && coverImg.naturalWidth > 0),
+      heroBottom: hero ? Math.round(hero.bottom) : null,
+      wheelBottom: wheel ? Math.round(wheel.bottom) : null,
       centerGapPx: centerGap,
-      centerGapPct: centerGap !== null ? Number(((centerGap / window.innerWidth) * 100).toFixed(1)) : null,
+      activeSleeveTransform: activeTransform,
+      activeSleeveInsetLeftPx: activeClippedLeft,
     };
   });
 }
@@ -92,7 +108,7 @@ export async function sampleFps(page, durationMs = 1800) {
   }, durationMs);
 }
 
-export async function captureSequence(page, outDir, tmpRoot, name, intervalMs = 260) {
+export async function captureSequence(page, outDir, tmpRoot, name, intervalMs = 240) {
   const seqDir = path.join(tmpRoot, `kf-seq-${name}-${Date.now()}`);
   fs.mkdirSync(seqDir, { recursive: true });
   for (let i = 0; i < 6; i++) {

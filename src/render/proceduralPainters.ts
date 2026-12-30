@@ -66,42 +66,38 @@ export function paintNoteShape(
     const pad = 4;
     const bw = w - pad * 2;
     const bh = h - pad * 2;
-    const bevel = 3.5;
+    const bevel = 4;
 
-    // Dark outer contrast hairline so stacked chords stay distinct.
+    // Dark contrast outline so dense jacks & chords separate crisply.
     bevelRectPath(ctx, pad - 1, pad - 1, bw + 2, bh + 2, bevel + 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillStyle = 'rgba(5,5,7,0.88)';
     ctx.fill();
 
-    // Precision machined metallic vertical gradient.
+    // Tactile sculpted vertical shading.
     const grad = ctx.createLinearGradient(0, pad, 0, pad + bh);
     grad.addColorStop(0, '#FFFFFF');
-    grad.addColorStop(0.14, main);
-    grad.addColorStop(0.68, main);
+    grad.addColorStop(0.16, main);
+    grad.addColorStop(0.72, main);
     grad.addColorStop(1, accent);
 
     bevelRectPath(ctx, pad, pad, bw, bh, bevel);
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Crisp specular top highlight strip.
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    // Crisp top specular edge.
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.fillRect(pad + bevel + 2, pad + 2, bw - (bevel + 2) * 2, 3);
 
-    // Subtle internal horizontal depth channel + specular micro-edge.
-    const midY = Math.round(pad + bh * 0.56);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    // Subtle machined mid-bevel crease.
+    const midY = Math.round(pad + bh * 0.58);
+    ctx.fillStyle = 'rgba(5,5,7,0.22)';
     ctx.fillRect(pad + 6, midY, bw - 12, 1.5);
     ctx.fillStyle = 'rgba(255,255,255,0.26)';
     ctx.fillRect(pad + 6, midY + 1.5, bw - 12, 1);
 
-    // Precision centered alignment notch for high-speed tracking.
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillRect(w / 2 - 8, pad + 6, 16, 2);
-
-    // Razor-sharp bevel rim.
+    // Tactile outer bevel rim.
     bevelRectPath(ctx, pad + 0.75, pad + 0.75, bw - 1.5, bh - 1.5, bevel);
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.strokeStyle = 'rgba(244,242,237,0.9)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
     return c;
@@ -118,7 +114,7 @@ export function paintNoteShape(
     rad.addColorStop(0, '#FFFFFF');
     rad.addColorStop(0.38, main);
     rad.addColorStop(0.84, accent);
-    rad.addColorStop(1, '#040507');
+    rad.addColorStop(1, '#050507');
     ctx.beginPath();
     ctx.arc(cx, cx, r, 0, Math.PI * 2);
     ctx.fillStyle = rad;
@@ -132,8 +128,8 @@ export function paintNoteShape(
 
     ctx.beginPath();
     ctx.arc(cx, cx, r - 1.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(244,244,242,0.94)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(244,242,237,0.94)';
+    ctx.lineWidth = 3.8;
     ctx.stroke();
 
     ctx.beginPath();
@@ -168,7 +164,6 @@ export function paintNoteShape(
     ctx.fillStyle = g;
     ctx.fill();
 
-    // Inner bright centerline spine.
     ctx.strokeStyle = 'rgba(255,255,255,0.62)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -176,15 +171,15 @@ export function paintNoteShape(
     ctx.lineTo(s * 0.28, 0);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(244,244,242,0.96)';
+    ctx.strokeStyle = 'rgba(244,242,237,0.96)';
     ctx.lineWidth = 3.5;
-    ctx.lineJoin = 'miter';
+    ctx.lineJoin = 'round';
     ctx.stroke();
     ctx.restore();
     return c;
   }
 
-  // Faceted precision diamond
+  // Faceted crystal diamond
   const g = ctx.createLinearGradient(cx - r, cx - r, cx + r, cx + r);
   g.addColorStop(0, '#FFFFFF');
   g.addColorStop(0.42, main);
@@ -197,9 +192,9 @@ export function paintNoteShape(
   ctx.closePath();
   ctx.fillStyle = g;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(244,244,242,0.95)';
+  ctx.strokeStyle = 'rgba(244,242,237,0.95)';
   ctx.lineWidth = 3.5;
-  ctx.lineJoin = 'miter';
+  ctx.lineJoin = 'round';
   ctx.stroke();
 
   ctx.beginPath();

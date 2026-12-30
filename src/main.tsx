@@ -1,11 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/jetbrains-mono';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/surfaces.css';
 import './styles/songSelect.css';
-import './styles/songDetail.css';
+import './styles/songStage.css';
+import './styles/songWheel.css';
 import './styles/hud.css';
 import './styles/modals.css';
+import './styles/results.css';
+import './styles/settings.css';
 import { App } from './App';
 
 const rootEl = document.getElementById('root');

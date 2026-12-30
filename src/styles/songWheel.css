@@ -1,0 +1,170 @@
+/* Keyfall — Right Kinetic Frameless Rhythm-Game Song Wheel */
+
+.kf-wheel-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kf-wheel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 4px 10px 22px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 8px;
+  flex: none;
+}
+
+.kf-wheel-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 4px 12px 22px;
+  overscroll-behavior: contain;
+}
+
+.kf-sleeve {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  flex: none;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px 0 10px;
+  text-align: left;
+  border-radius: var(--radius);
+  border: 1px solid rgba(244, 242, 237, 0.06);
+  border-left: 3px solid transparent;
+  background: rgba(12, 12, 16, 0.56);
+  color: var(--ink-2);
+  transform: translateX(0);
+  transition:
+    transform 180ms var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.kf-sleeve:hover:not([aria-selected='true']) {
+  transform: translateX(-6px);
+  background: rgba(20, 20, 26, 0.78);
+  border-color: var(--hairline);
+  border-left-color: rgba(244, 242, 237, 0.25);
+  color: var(--ink);
+}
+
+.kf-sleeve[aria-selected='true'] {
+  transform: translateX(-16px);
+  border-color: var(--hairline-strong);
+  border-left: 3px solid var(--accent);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 61, 46, 0.12) 0%,
+    rgba(20, 20, 26, 0.92) 34%,
+    rgba(12, 12, 16, 0.88) 100%
+  );
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+.kf-sleeve-art {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  object-fit: cover;
+  background: var(--bg);
+  display: block;
+}
+
+.kf-sleeve-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kf-sleeve-title {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kf-sleeve:not([aria-selected='true']) .kf-sleeve-title {
+  color: rgba(244, 242, 237, 0.82);
+}
+
+.kf-sleeve-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  min-width: 0;
+}
+
+.kf-sleeve-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kf-sleeve-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  flex: none;
+}
+
+.kf-sleeve-star {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.kf-sleeve[aria-selected='true'] .kf-sleeve-star {
+  color: var(--ink-2);
+}
+
+.kf-sleeve-grade {
+  margin-left: 6px;
+  font-weight: 700;
+}
+
+.kf-wheel-empty {
+  margin-top: 12px;
+  padding: 28px 18px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--hairline-strong);
+  background: rgba(12, 12, 16, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--ink-2);
+  font-size: 13px;
+}

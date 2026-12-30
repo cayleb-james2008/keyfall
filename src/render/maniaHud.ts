@@ -7,9 +7,9 @@ import {
   FONT_MONO,
   JUDGMENT_COLORS,
   JUDGMENT_LABELS,
-  KAIROS_CYAN,
-  KAIROS_EMBER,
-  KAIROS_UP,
+  KF_CYAN,
+  KF_OK,
+  KF_VERMILION,
 } from './colorUtils';
 
 export class ManiaHud {
@@ -29,10 +29,10 @@ export class ManiaHud {
       text: '',
       style: new TextStyle({
         fontFamily: FONT_DISPLAY,
-        fontSize: 60,
+        fontSize: 64,
         fontWeight: '700',
         fill: comboColor,
-        stroke: { color: '#040507', width: 4, join: 'round' },
+        stroke: { color: '#050507', width: 4, join: 'round' },
       }),
     });
     this.comboText.anchor.set(0.5);
@@ -42,8 +42,8 @@ export class ManiaHud {
       style: new TextStyle({
         fontFamily: FONT_MONO,
         fontSize: 10,
-        letterSpacing: 3.5,
-        fill: '#868E95',
+        letterSpacing: 3.2,
+        fill: '#9A9893',
       }),
     });
     this.comboCaption.anchor.set(0.5);
@@ -53,11 +53,11 @@ export class ManiaHud {
       text: '',
       style: new TextStyle({
         fontFamily: FONT_DISPLAY,
-        fontSize: 24,
-        fontWeight: '800',
-        letterSpacing: 4,
+        fontSize: 23,
+        fontWeight: '700',
+        letterSpacing: 3.2,
         fill: '#38BDF8',
-        stroke: { color: '#040507', width: 3.5, join: 'round' },
+        stroke: { color: '#050507', width: 3.5, join: 'round' },
       }),
     });
     this.judgeText.anchor.set(0.5);
@@ -66,10 +66,10 @@ export class ManiaHud {
       text: '',
       style: new TextStyle({
         fontFamily: FONT_MONO,
-        fontSize: 12,
-        letterSpacing: 1.4,
-        fill: '#F4F4F2',
-        stroke: { color: '#040507', width: 2.5, join: 'round' },
+        fontSize: 11.5,
+        letterSpacing: 0.8,
+        fill: '#F4F2ED',
+        stroke: { color: '#050507', width: 2.5, join: 'round' },
       }),
     });
     this.timingChip.anchor.set(0.5);
@@ -90,7 +90,7 @@ export class ManiaHud {
     const comboY = Math.round(upscroll ? height * 0.57 : height * 0.31);
     const judgeY = Math.round(upscroll ? height * 0.43 : height * 0.5);
     this.comboText.position.set(cx, comboY);
-    this.comboCaption.position.set(cx, comboY + 34);
+    this.comboCaption.position.set(cx, comboY + 36);
     this.judgeText.position.set(cx, judgeY);
     this.timingChip.position.set(cx, judgeY + 23);
   }
@@ -105,8 +105,8 @@ export class ManiaHud {
         const rounded = Math.round(snapshot.lastErrorMs);
         const sign = rounded > 0 ? '+' : '';
         const tag = rounded < -2 ? 'EARLY' : rounded > 2 ? 'LATE' : 'EXACT';
-        this.timingChip.text = `${sign}${rounded}ms  ${tag}`;
-        this.timingChip.style.fill = rounded < -2 ? KAIROS_CYAN : rounded > 2 ? KAIROS_EMBER : KAIROS_UP;
+        this.timingChip.text = `${sign}${rounded}ms ${tag}`;
+        this.timingChip.style.fill = rounded < -2 ? KF_CYAN : rounded > 2 ? KF_VERMILION : KF_OK;
       } else {
         this.timingChip.text = '';
       }
@@ -114,7 +114,7 @@ export class ManiaHud {
 
     if (snapshot.combo !== this.lastCombo && snapshot.combo > 0) {
       this.lastCombo = snapshot.combo;
-      this.comboPopTimer = 0.16;
+      this.comboPopTimer = 0.14;
     } else if (snapshot.combo === 0) {
       this.lastCombo = 0;
     }
@@ -135,7 +135,7 @@ export class ManiaHud {
     this.comboCaption.visible = showCombo;
     if (showCombo) {
       this.comboText.text = String(snapshot.combo);
-      const pop = this.reduceMotion ? 1 : 1 + (this.comboPopTimer / 0.16) * 0.12;
+      const pop = this.reduceMotion ? 1 : 1 + (this.comboPopTimer / 0.14) * 0.11;
       this.comboText.scale.set(pop);
     }
   }

@@ -1,209 +1,211 @@
-@import './settings.css';
+/* Keyfall — Matte Studio Dialogs (AI Map Studio, Skin Forge, Pause) */
 
-/* Kairos instrumentation modal styles (AI Map, Skin Forge, Pause) */
-
-.modal-header {
+.kf-modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px 13px;
-  border-bottom: 1px solid var(--rule);
-  background-color: #050608;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(5, 5, 7, 0.45);
 }
 
-.modal-title {
+.kf-modal-head-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.kf-modal-title {
   margin: 0;
-  font-family: var(--font-wide);
-  font-size: 16px;
-  font-weight: 800;
-  font-stretch: 118%;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
   color: var(--ink);
 }
 
-.modal-body {
+.kf-modal-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.kf-modal-body {
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.modal-footer {
+.kf-modal-foot {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   padding: 14px 20px;
-  border-top: 1px solid var(--hair);
-  background: #030405;
+  border-top: 1px solid var(--hairline);
+  background: rgba(5, 5, 7, 0.45);
 }
 
-.tabs-bar {
-  display: flex;
-  gap: 0;
-  border: 1px solid var(--rule);
-  width: fit-content;
-}
-
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 6px 16px;
-  border: 0;
-  border-right: 1px solid var(--rule);
-  border-radius: 0;
-  background: transparent;
-  color: var(--soft);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.tab-btn:last-child { border-right: 0; }
-.tab-btn:hover:not(:disabled):not([aria-selected='true']) { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
-button.tab-btn[aria-selected='true'] { background: var(--ink); color: #000000; }
-
-.field-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field-group input[type='file'] {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--soft);
-}
-
-.field-label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
-.field-input,
-.field-select {
-  width: 100%;
-  min-width: 0;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 0;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  background: #000000;
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 13px;
-}
-
-.field-select { border: 1px solid var(--rule); }
-.field-input:focus, .field-select:focus { border-color: var(--ink); background: #0b0c0e; }
-
-.dropzone {
-  position: relative;
-  min-height: 92px;
-  padding: 16px 14px;
-  cursor: pointer;
-}
-
-.progress-card {
-  padding: 12px 14px;
-  border-radius: 0;
-  border: 1px solid var(--rule);
-  background: #000000;
+.kf-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.progress-bar-track {
-  position: relative;
-  height: 16px;
-  border-radius: 0;
-  background:
-    repeating-linear-gradient(90deg, var(--dim) 0 1px, transparent 1px 5%) 0 0 / calc(100% + 1px) 4px no-repeat,
-    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 25%) 0 0 / calc(100% + 1px) 6px no-repeat,
-    linear-gradient(var(--hair) 0 0) 0 9px / 100% 5px no-repeat;
+.kf-field-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.kf-field-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.kf-field-span-2 {
+  grid-column: 1 / -1;
+}
+
+/* AI Map progress module */
+.kf-progress-box {
+  padding: 13px 15px;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.kf-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.kf-progress-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hairline);
   overflow: hidden;
 }
 
-.progress-bar-fill {
-  position: absolute;
-  left: 0;
-  top: 9px;
-  height: 5px;
-  background: var(--ink);
-  transition: width 140ms linear;
+.kf-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--ink) 100%);
+  transition: width 160ms var(--ease-out);
 }
 
-.error-banner {
-  padding: 10px 12px;
-  border-radius: 0;
-  border: 1px solid var(--down);
-  border-left: 3px solid var(--down);
-  background: rgba(240, 80, 91, 0.08);
-  color: var(--down);
-  font-family: var(--font-mono);
-  font-size: 12px;
+.kf-progress-msg {
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
 
 /* Skin Forge two-column studio */
-.skin-forge-grid {
+.kf-skin-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 18px;
   align-items: start;
 }
 
-.skin-preset-grid {
+.kf-skin-presets {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.skin-card {
+.kf-skin-row {
   display: flex;
   flex-direction: column;
   gap: 7px;
   text-align: left;
   padding: 10px 12px;
-  border-radius: 0;
-  border: 1px solid var(--hair);
-  background: #000000;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline);
+  background: var(--bg);
   color: var(--ink);
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 
-.skin-card:hover:not(:disabled):not([aria-pressed='true']) {
-  background: #0b0c0e;
-  border-color: var(--rule-strong);
-  color: var(--ink);
+.kf-skin-row:hover:not([aria-pressed='true']) {
+  background: var(--surface-raised);
+  border-color: var(--hairline-strong);
 }
 
-button.skin-card[aria-pressed='true'] {
-  border-color: var(--ink);
-  border-left: 3px solid var(--ink);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--ink);
+.kf-skin-row[aria-pressed='true'] {
+  border-color: var(--hairline-strong);
+  border-left: 3px solid var(--accent);
+  background: var(--surface-raised);
 }
 
-.swatch-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
-.swatch { height: 6px; border-radius: 0; border: 1px solid rgba(255, 255, 255, 0.2); }
-
-.skin-preview-canvas {
+.kf-skin-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
   width: 100%;
-  height: 270px;
-  border-radius: 0;
-  border: 1px solid var(--rule);
-  background: #000000;
+}
+
+.kf-skin-swatch {
+  height: 6px;
+  border-radius: 1px;
+  border: 1px solid rgba(244, 242, 237, 0.16);
+}
+
+.kf-skin-preview-canvas {
+  width: 100%;
+  height: 272px;
   display: block;
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg);
+}
+
+.kf-contrast-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kf-contrast-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+
+.kf-contrast-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+
+.kf-contrast-fill {
+  height: 100%;
+  border-radius: 2px;
 }
 
 @media (max-width: 740px) {
-  .skin-forge-grid { grid-template-columns: 1fr; }
+  .kf-skin-grid,
+  .kf-field-grid-2 {
+    grid-template-columns: 1fr;
+  }
 }

@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import type { TimingPoint } from '../types/beatmap';
 import { BeatBarlines } from './beatBarlines';
-import { clamp, FONT_MONO, hexToNumber, KAIROS_CYAN } from './colorUtils';
+import { clamp, FONT_MONO, hexToNumber, KF_CYAN } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
 import { KeyOverlay } from './keyOverlay';
 import { ManiaHud } from './maniaHud';
@@ -75,6 +75,7 @@ export class ManiaRenderer {
     this.particles.setReduceMotion(this.opts.reduceMotion);
     this.backdrop = new StageBackdrop(this.opts.skin.colors.stageBg, this.opts.bgDim, this.opts.coverUrl, this.opts.reduceMotion);
     this.backdrop.setAccent(this.opts.skin.colors.accent);
+    this.backdrop.setShowEqualizer(true);
     this.keyOverlay = new KeyOverlay(this.opts.keyLabels);
     this.hud = new ManiaHud(this.opts.skin.colors.comboText);
     this.hud.setReduceMotion(this.opts.reduceMotion);
@@ -87,7 +88,7 @@ export class ManiaRenderer {
       this.particles.container, this.hud.container, this.errorBar.container, this.keyOverlay.container,
     );
 
-    const hintStyle = new TextStyle({ fontFamily: FONT_MONO, fontSize: 15, fill: '#F4F4F2' });
+    const hintStyle = new TextStyle({ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '600', fill: '#F4F2ED' });
     for (let i = 0; i < 4; i++) {
       const beam = new Sprite(this.textures.keyBeam);
       beam.anchor.set(0.5, 1);
@@ -111,8 +112,8 @@ export class ManiaRenderer {
     const maxH = this.opts.skin.shape === 'bar' ? this.laneW * 0.28 : this.laneW * 0.76;
     const fit = Math.min(maxW / Math.max(1, sp.texture.width), maxH / Math.max(1, sp.texture.height))
       * (pressed && !this.opts.reduceMotion ? 0.96 : 1.0);
-    sp.width = Math.round(sp.texture.width * fit);
-    sp.height = Math.round(sp.texture.height * fit);
+    sp.width = Math.min(Math.round(maxW), Math.round(sp.texture.width * fit));
+    sp.height = Math.min(Math.round(maxW), Math.round(sp.texture.height * fit));
   }
 
   private ensurePool(pool: Sprite[], count: number, tex: Sprite['texture']): Sprite[] {
@@ -161,11 +162,13 @@ export class ManiaRenderer {
     this.laneW = Math.max(64, Math.round(rawLane / 2) * 2);
     const stageW = this.laneW * 4;
     this.stageX = Math.round((this.width - stageW) / 2);
-    this.receptorY = this.opts.upscroll ? Math.round(this.height * 0.16) : Math.round(this.height * 0.79);
+    this.receptorY = this.opts.upscroll ? Math.round(this.height * 0.16) : Math.round(this.height * 0.78);
     this.recH = this.opts.skin.shape === 'bar' ? Math.round(this.laneW * 0.28) : Math.round(this.laneW * 0.76);
 
+    const overlayX = Math.min(this.width - 62, this.stageX + stageW + 64);
+    const maxEqPx = Math.max(12, Math.min(40, overlayX - (this.stageX + stageW) - 24));
     this.backdrop.resize(this.width, this.height, this.opts.skin.colors.stageBg, this.opts.bgDim);
-    this.backdrop.setPlayfieldRect(this.stageX, 0, stageW, this.height, 24, 94);
+    this.backdrop.setPlayfieldRect(this.stageX, 0, stageW, this.height, 14, 14, maxEqPx);
 
     const beamH = Math.round(this.height * 0.4);
     for (let i = 0; i < 4; i++) {
@@ -181,24 +184,26 @@ export class ManiaRenderer {
     }
 
     this.hud.layout(this.width, this.height, this.opts.upscroll);
-    this.errorBar.setWidth(Math.min(320, Math.max(220, stageW * 0.86)));
+    this.errorBar.setWidth(Math.min(312, Math.max(216, stageW * 0.84)));
     const errorY = this.opts.upscroll
-      ? this.height - 36
-      : Math.min(this.height - 32, Math.round(this.receptorY + this.recH / 2 + 58));
+      ? this.height - 40
+      : Math.min(this.height - 34, Math.round(this.receptorY + this.recH / 2 + 64));
     this.errorBar.container.position.set(Math.round(this.width / 2), errorY);
-    this.keyOverlay.layout(Math.min(this.width - 66, this.stageX + stageW + 24), Math.round(this.height * 0.5));
+    this.keyOverlay.layout(overlayX, Math.round(this.height * 0.5));
 
-    // Strictly clip scrolling notes, LN bodies, and barlines well clear of the Hit-Error Ruler.
+    // Strictly clip scrolling notes, LN bodies, and barlines well clear of the Hit-Error Bar.
     const padPast = Math.round(this.recH * 0.55);
     this.clipMinY = this.opts.upscroll ? Math.max(0, this.receptorY - padPast) : 0;
-    this.clipMaxY = this.opts.upscroll ? Math.max(this.clipMinY + 20, errorY - 26) : Math.min(errorY - 26, this.receptorY + padPast);
+    this.clipMaxY = this.opts.upscroll
+      ? Math.max(this.clipMinY + 20, errorY - 28)
+      : Math.min(errorY - 28, this.receptorY + padPast);
     this.noteMask.clear().rect(this.stageX, this.clipMinY, stageW, Math.max(1, this.clipMaxY - this.clipMinY)).fill({ color: 0xffffff });
   }
 
   update(frame: ManiaRenderFrame): void {
     const { notes, snapshot, scrollPosFn, dtSeconds } = frame;
     const stageW = this.laneW * 4;
-    const borderColor = hexToNumber(this.opts.skin.colors.stageBorder, 0x2c313a);
+    const borderColor = hexToNumber(this.opts.skin.colors.stageBorder, 0x2a2a32);
     const pulse = this.opts.reduceMotion ? 0 : clamp(frame.bassEnergy ?? 0, 0, 1);
 
     if (frame.timingPoints !== undefined || frame.bpm !== undefined) {
@@ -206,7 +211,7 @@ export class ManiaRenderer {
     }
 
     this.backdrop.syncTexture(this.textures.stageBackdrop);
-    this.backdrop.update(pulse, snapshot.songTimeMs, dtSeconds);
+    this.backdrop.update(pulse, snapshot.songTimeMs, dtSeconds, this.opts.reduceMotion ? 0 : frame.midEnergy);
     drawManiaHighwayFrame(this.stageGfx, this.stageX, stageW, this.laneW, this.height, this.receptorY, pulse);
 
     const dir: 1 | -1 = this.opts.upscroll ? 1 : -1;
@@ -221,7 +226,7 @@ export class ManiaRenderer {
     for (let i = 0; i < 4; i++) {
       const pressed = snapshot.lanePressed[i];
       const cx = this.stageX + i * this.laneW + this.laneW / 2;
-      const laneCol = hexToNumber(this.opts.skin.colors.lanes[i], KAIROS_CYAN);
+      const laneCol = hexToNumber(this.opts.skin.colors.lanes[i], KF_CYAN);
       if (pressed) {
         this.beamAlpha[i] = maxBeamAlpha;
         if (!this.prevPressed[i]) this.particles.spawnRing(cx, this.receptorY, laneCol, this.laneW * 0.26);

@@ -6,9 +6,9 @@ import {
   FONT_MONO,
   JUDGMENT_COLORS,
   JUDGMENT_LABELS,
-  KAIROS_CYAN,
-  KAIROS_EMBER,
-  KAIROS_UP,
+  KF_CYAN,
+  KF_OK,
+  KF_VERMILION,
 } from './colorUtils';
 
 export class StdHud {
@@ -27,10 +27,10 @@ export class StdHud {
       style: new TextStyle({
         fontFamily: FONT_DISPLAY,
         fontSize: 22,
-        fontWeight: '800',
-        letterSpacing: 3.5,
+        fontWeight: '700',
+        letterSpacing: 3,
         fill: '#38BDF8',
-        stroke: { color: '#040507', width: 3.5, join: 'round' },
+        stroke: { color: '#050507', width: 3.5, join: 'round' },
       }),
     });
     this.judgeText.anchor.set(0.5);
@@ -40,21 +40,37 @@ export class StdHud {
       style: new TextStyle({
         fontFamily: FONT_MONO,
         fontSize: 11,
-        letterSpacing: 1.2,
-        fill: '#F4F4F2',
-        stroke: { color: '#040507', width: 2.5, join: 'round' },
+        letterSpacing: 0.8,
+        fill: '#F4F2ED',
+        stroke: { color: '#050507', width: 2.5, join: 'round' },
       }),
     });
     this.timingChip.anchor.set(0.5);
     this.container.addChild(this.judgeText, this.timingChip);
 
-    this.spinnerText = new Text({ text: '', style: new TextStyle({ fontFamily: FONT_MONO, fontSize: 22, fill: '#F4F4F2' }) });
+    this.spinnerText = new Text({
+      text: '',
+      style: new TextStyle({
+        fontFamily: FONT_DISPLAY,
+        fontSize: 24,
+        fontWeight: '700',
+        fill: '#F4F2ED',
+      }),
+    });
     this.spinnerText.anchor.set(0.5);
-    this.spinnerText.position.set(256, 187);
+    this.spinnerText.position.set(256, 186);
 
-    this.spinnerLabel = new Text({ text: 'RPM', style: new TextStyle({ fontFamily: FONT_MONO, fontSize: 10, letterSpacing: 3, fill: '#868E95' }) });
+    this.spinnerLabel = new Text({
+      text: 'RPM',
+      style: new TextStyle({
+        fontFamily: FONT_MONO,
+        fontSize: 10,
+        letterSpacing: 2.6,
+        fill: '#9A9893',
+      }),
+    });
     this.spinnerLabel.anchor.set(0.5);
-    this.spinnerLabel.position.set(256, 206);
+    this.spinnerLabel.position.set(256, 207);
 
     this.spinnerOverlay.visible = false;
     this.spinnerOverlay.addChild(this.spinnerText, this.spinnerLabel);
@@ -71,7 +87,7 @@ export class StdHud {
 
   layout(centerX: number, judgeY: number): void {
     this.judgeText.position.set(centerX, judgeY);
-    this.timingChip.position.set(centerX, judgeY + 18);
+    this.timingChip.position.set(centerX, judgeY + 19);
   }
 
   update(snapshot: GameSnapshot, dtSeconds: number): number | null {
@@ -85,7 +101,7 @@ export class StdHud {
       if (snapshot.lastErrorMs !== null && snapshot.lastJudgment !== 'MISS') {
         const ms = Math.round(snapshot.lastErrorMs);
         this.timingChip.text = `${ms > 0 ? '+' : ''}${ms}ms`;
-        this.timingChip.style.fill = ms < -2 ? KAIROS_CYAN : ms > 2 ? KAIROS_EMBER : KAIROS_UP;
+        this.timingChip.style.fill = ms < -2 ? KF_CYAN : ms > 2 ? KF_VERMILION : KF_OK;
       } else {
         this.timingChip.text = '';
       }

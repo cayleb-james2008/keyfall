@@ -1,29 +1,17 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Search, Volume2, VolumeX } from 'lucide-react';
-import type {
-  DifficultyStats,
-  DifficultySummary,
-  GameMode,
-  ModFlags,
-  SongSummary,
-} from '../types/beatmap';
+import type { DifficultyStats, DifficultySummary, GameMode, ModFlags, SongSummary } from '../types/beatmap';
 import type { GradeType } from '../types/replay';
 import type { BackendHealth } from '../api/client';
-import type { SceneSongData, StageLookId } from '../scenes/sceneTypes';
-import { StageBackdropCanvas } from '../scenes/StageBackdropCanvas';
+import type { PreviewBeatmapData } from '../scenes/sceneTypes';
+import { SoundfieldStage } from '../scenes/SoundfieldStage';
 import { SongDetailStage } from './SongDetailStage';
-import { gradeColor } from './format';
+import { formatStarRange, gradeColor } from './format';
 
-const LOOK_ITEMS: ReadonlyArray<{ id: StageLookId; num: string; label: string }> = [
-  { id: 'topography', num: '01', label: 'TOPOGRAPHY' },
-  { id: 'orbit', num: '02', label: 'ORBIT' },
-  { id: 'synapse', num: '03', label: 'SYNAPSE' },
-];
-
-const MODE_ITEMS: ReadonlyArray<{ id: 'all' | GameMode; label: string; title: string }> = [
-  { id: 'all', label: 'ALL', title: 'All modes' },
-  { id: 'mania', label: '4K', title: '4K Mania' },
-  { id: 'std', label: 'STD', title: 'osu! Standard' },
+const MODE_OPTIONS: ReadonlyArray<{ id: 'all' | GameMode; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'mania', label: '4K' },
+  { id: 'std', label: 'Standard' },
 ];
 
 interface SongSelectProps {
@@ -36,18 +24,20 @@ interface SongSelectProps {
   activeSkinName: string;
   health: BackendHealth;
   previewMuted: boolean;
+  previewTimeMs: number;
   stats: DifficultyStats | null;
   bestGrades: Record<string, GradeType>;
-  stageLook: StageLookId;
-  sceneSong: SceneSongData | null;
+  previewData: PreviewBeatmapData | null;
   reduceMotion: boolean;
-  onStageLook: (look: StageLookId) => void;
+  modalsOpen: boolean;
   onSelectSong: (songId: string) => void;
   onSelectDiff: (diffId: string) => void;
   onModeFilter: (mode: 'all' | GameMode) => void;
   onSearch: (q: string) => void;
   onToggleMod: (mod: keyof ModFlags) => void;
   onRateChange: (rate: number) => void;
+  onResetMods: () => void;
+  onSeekPreview: (timeMs: number) => void;
   onTogglePreviewMute: () => void;
   onPlay: (auto?: boolean) => void;
   onOpenAiModal: () => void;
@@ -57,83 +47,79 @@ interface SongSelectProps {
 
 export function SongSelect(props: SongSelectProps) {
   const {
-    songs, selectedSongId, selectedDiffId, modeFilter, search,
-    mods, activeSkinName, health, previewMuted, stats, bestGrades,
-    stageLook, sceneSong, reduceMotion,
+    songs, selectedSongId, selectedDiffId, modeFilter, search, mods, activeSkinName,
+    health, previewMuted, previewTimeMs, stats, bestGrades, previewData, reduceMotion, modalsOpen,
   } = props;
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return songs.filter((s) => {
       if (modeFilter !== 'all' && !s.difficulties.some((d) => d.mode === modeFilter)) return false;
       if (!q) return true;
-      return (
-        s.title.toLowerCase().includes(q) ||
-        s.artist.toLowerCase().includes(q) ||
-        s.source.toLowerCase().includes(q)
-      );
+      return s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q) || s.source.toLowerCase().includes(q);
     });
   }, [songs, modeFilter, search]);
 
   const selectedSong = filtered.find((s) => s.id === selectedSongId) ?? filtered[0] ?? null;
   const selectedDiff: DifficultySummary | null =
     selectedSong?.difficulties.find((d) => d.id === selectedDiffId) ??
+    (modeFilter !== 'all' ? selectedSong?.difficulties.find((d) => d.mode === modeFilter) : undefined) ??
     selectedSong?.difficulties[0] ??
     null;
 
-  const isSoundcloud = selectedSong?.source === 'soundcloud';
-  const liveDotClass = isSoundcloud
-    ? 'k-dot k-dot--ember'
-    : !previewMuted && selectedSong
-      ? 'k-dot k-dot--up'
-      : 'k-dot';
+  useEffect(() => {
+    if (modalsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (e.key === '/' && !inInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (inInput || filtered.length === 0) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const curIdx = filtered.findIndex((s) => s.id === selectedSong?.id);
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        props.onSelectSong(filtered[(curIdx + delta + filtered.length) % filtered.length].id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalsOpen, filtered, selectedSong?.id, props.onSelectSong]);
+
+  const activeBpm = selectedDiff?.bpm || selectedSong?.bpm || 120;
+  const ledStyle = { '--bpm-period': `${(60 / Math.max(40, Math.min(260, activeBpm))).toFixed(3)}s` } as CSSProperties;
 
   return (
-    <div className="select-shell">
-      <StageBackdropCanvas
-        look={stageLook}
-        song={sceneSong}
-        reduceMotion={reduceMotion}
-        className="stage-backdrop-layer"
-      />
-      <div className="stage-edge-scrim" aria-hidden="true" />
+    <div className="kf-select-shell">
+      <SoundfieldStage data={previewData} previewTimeMs={previewTimeMs} reduceMotion={reduceMotion} className="kf-soundfield-layer" />
+      <div className="kf-stage-scrim" aria-hidden="true" />
 
-      <header className="studio-topbar">
-        <div className="brand-group">
-          <h1 className="brand-title">KEYFALL</h1>
-          <span className="k-plate k-plate--sm">4K / STD</span>
-          <span className="brand-status" title={health.online ? 'Local AI pipeline online' : 'Starter maps offline mode'}>
-            <span className={liveDotClass} aria-hidden="true" />
-            <span className="brand-status-label">{health.online ? 'AI Ready' : 'Offline Starters'}</span>
+      <header className="kf-topbar">
+        <div className="kf-brand">
+          <span className="kf-wordmark">
+            <span className="kf-wordmark-bars" aria-hidden="true"><i /><i /><i /><i /></span>
+            KEYFALL
           </span>
+          <span
+            className="kf-bpm-led"
+            style={ledStyle}
+            data-static={reduceMotion || previewMuted || !selectedSong}
+            title={health.online ? `${Math.round(activeBpm)} BPM · Local AI ready` : `${Math.round(activeBpm)} BPM · Starter library`}
+            aria-hidden="true"
+          />
         </div>
 
-        <nav className="topbar-controls" aria-label="Stage and library controls">
-          <div className="look-switcher" role="group" aria-label="Stage look">
-            {LOOK_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="look-btn"
-                data-look={item.id}
-                aria-pressed={stageLook === item.id}
-                onClick={() => props.onStageLook(item.id)}
-              >
-                <span className="look-btn-num">{item.num}</span>
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <span className="topbar-sep" aria-hidden="true" />
-
-          <div className="mode-tabs" role="group" aria-label="Mode filter">
-            {MODE_ITEMS.map((m) => (
+        <nav className="kf-topbar-mid" aria-label="Library filter and search">
+          <div className="kf-seg" role="group" aria-label="Mode filter">
+            {MODE_OPTIONS.map((m) => (
               <button
                 key={m.id}
                 type="button"
-                className="mode-tab"
-                title={m.title}
+                className="kf-seg-item"
                 aria-pressed={modeFilter === m.id}
                 onClick={() => props.onModeFilter(m.id)}
               >
@@ -142,81 +128,75 @@ export function SongSelect(props: SongSelectProps) {
             ))}
           </div>
 
-          <div className="search-wrap">
-            <Search size={13} strokeWidth={1.5} className="search-icon" aria-hidden="true" />
+          <div className="kf-search">
+            <Search size={13} strokeWidth={1.6} className="kf-search-icon" aria-hidden="true" />
             <input
+              ref={searchInputRef}
               type="search"
-              className="search-input"
-              placeholder="Search"
-              aria-label="Search songs or artists"
+              className="kf-search-input"
+              placeholder="Search tracks or artists"
+              aria-label="Search tracks or artists"
               value={search}
               onChange={(e) => props.onSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (search) props.onSearch('');
+                  e.currentTarget.blur();
+                }
+              }}
             />
+            {!search && <span className="kf-search-hint" aria-hidden="true">/</span>}
           </div>
         </nav>
 
-        <div className="topbar-actions">
-          <button type="button" className="k-btn" onClick={props.onOpenAiModal}>
-            + AI MAP
-          </button>
-          <button type="button" className="k-btn" onClick={props.onOpenSkinModal}>
-            SKIN FORGE
-          </button>
-          <button type="button" className="k-btn" onClick={props.onOpenSettingsModal}>
-            SETTINGS
-          </button>
+        <div className="kf-topbar-actions">
+          <button type="button" className="kf-nav-trigger" data-testid="nav-ai-map" onClick={props.onOpenAiModal}>AI Map</button>
+          <button type="button" className="kf-nav-trigger" data-testid="nav-skins" onClick={props.onOpenSkinModal}>Skins</button>
+          <button type="button" className="kf-nav-trigger" data-testid="nav-calibrate" onClick={props.onOpenSettingsModal}>Calibrate</button>
           <button
             type="button"
-            className="k-btn k-btn--ghost topbar-mute-btn"
+            className="kf-nav-trigger kf-nav-trigger--icon"
+            data-testid="nav-mute"
             onClick={props.onTogglePreviewMute}
-            aria-label={previewMuted ? 'Unmute song preview' : 'Mute song preview'}
+            aria-label={previewMuted ? 'Unmute track preview' : 'Mute track preview'}
             title={previewMuted ? 'Unmute preview' : 'Mute preview'}
           >
-            {previewMuted ? <VolumeX size={15} strokeWidth={1.5} /> : <Volume2 size={15} strokeWidth={1.5} />}
+            {previewMuted ? <VolumeX size={15} strokeWidth={1.6} aria-hidden="true" /> : <Volume2 size={15} strokeWidth={1.6} aria-hidden="true" />}
           </button>
         </div>
       </header>
 
-      <main className="select-grid">
+      <main className="kf-select-main">
         <SongDetailStage
           song={selectedSong}
           diff={selectedDiff}
           mods={mods}
           activeSkinName={activeSkinName}
           stats={stats}
+          bestGrade={selectedSong ? bestGrades[selectedSong.id] : undefined}
+          previewTimeMs={previewTimeMs}
+          reduceMotion={reduceMotion}
           onSelectDiff={props.onSelectDiff}
           onToggleMod={props.onToggleMod}
           onRateChange={props.onRateChange}
+          onResetMods={props.onResetMods}
+          onSeekPreview={props.onSeekPreview}
           onPlay={props.onPlay}
         />
 
-        <div className="stage-center-window" aria-hidden="true" />
-
-        <section className="song-list-panel" aria-label="Beatmap library">
-          <div className="song-list-meta">
-            <span>{filtered.length} TRACKS</span>
-            <span className="tabular">DFJK · {modeFilter.toUpperCase()}</span>
+        <section className="kf-wheel-panel" aria-label="Track wheel">
+          <div className="kf-wheel-header">
+            <span className="tabular">{filtered.length} {filtered.length === 1 ? 'track' : 'tracks'}</span>
+            <span className="tabular">↑ ↓ select</span>
           </div>
 
-          <div className="ledger-head" aria-hidden="true">
-            <span className="ledger-head-track">TRACK</span>
-            <span className="ledger-head-num">BPM</span>
-            <span className="ledger-head-num">MAX</span>
-            <span className="ledger-head-num">BEST</span>
-          </div>
-
-          <div className="song-list-scroll" role="listbox" aria-label="Songs">
+          <div className="kf-wheel-list" role="listbox" aria-label="Tracks">
             {filtered.map((song) => {
               const isSelected = selectedSong?.id === song.id;
               const best = bestGrades[song.id];
-              const maxStar = song.difficulties.reduce(
-                (hi, d) => (d.starRating > hi ? d.starRating : hi),
-                0
-              );
               const isSc = song.source === 'soundcloud';
-              const isOsz = song.source === 'osz';
-              const srcTag = isSc ? 'SC' : isOsz ? 'OSZ' : song.source === 'starter' ? 'ST' : 'AI';
-              const dotCls = isSc ? 'k-dot k-dot--ember' : isOsz ? 'k-dot k-dot--cyan' : 'k-dot';
+              const isCustom = song.source === 'osz' || song.source === 'upload' || song.source === 'youtube';
+              const dotClass = isSc ? 'kf-dot kf-dot--accent' : isCustom ? 'kf-dot kf-dot--cyan' : 'kf-dot';
 
               return (
                 <button
@@ -224,45 +204,41 @@ export function SongSelect(props: SongSelectProps) {
                   type="button"
                   role="option"
                   aria-selected={isSelected}
-                  data-selected={isSelected}
                   data-source={song.source}
-                  className="song-card"
+                  className="kf-sleeve"
                   onClick={() => props.onSelectSong(song.id)}
                 >
                   <img
                     src={song.coverUrl || '/starter-songs/neon-horizon/cover.jpg'}
                     alt=""
-                    className="song-thumb"
+                    className="kf-sleeve-art"
                     loading="lazy"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
-                    }}
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }}
                   />
-                  <div className="song-card-meta">
-                    <div className="song-card-title">{song.title}</div>
-                    <div className="song-card-sub">
-                      <span className={`song-card-src${isSc ? ' song-card-src--sc' : ''}`}>
-                        <span className={dotCls} aria-hidden="true" />
-                        {srcTag}
-                      </span>
-                      <span className="song-card-artist">{song.artist}</span>
+                  <div className="kf-sleeve-info">
+                    <div className="kf-sleeve-title">{song.title}</div>
+                    <div className="kf-sleeve-sub">
+                      <span className={dotClass} aria-hidden="true" />
+                      <span className="kf-sleeve-artist">{song.artist}</span>
                     </div>
                   </div>
-                  <span className="ledger-col-bpm">{Math.round(song.bpm)}</span>
-                  <span className="ledger-col-star">{maxStar.toFixed(1)}★</span>
-                  <span
-                    className="ledger-col-best"
-                    style={{ color: best ? gradeColor(best) : 'var(--dim)' }}
-                  >
-                    {best ?? '—'}
-                  </span>
+                  <div className="kf-sleeve-stats tabular">
+                    <span>{Math.round(song.bpm)} BPM</span>
+                    <span className="kf-sleeve-star">
+                      {formatStarRange(song.difficulties)}
+                      {best && <span className="kf-sleeve-grade" style={{ color: gradeColor(best) }}>{best}</span>}
+                    </span>
+                  </div>
                 </button>
               );
             })}
 
             {filtered.length === 0 && (
-              <div className="k-void ledger-empty">
-                <span>No tracks match filter</span>
+              <div className="kf-wheel-empty" data-testid="wheel-empty">
+                <span>{search.trim() ? `No tracks match "${search.trim()}"` : 'No tracks match the selected mode filter'}</span>
+                <button type="button" className="kf-btn kf-btn--sm" onClick={() => { props.onSearch(''); props.onModeFilter('all'); }}>
+                  Clear
+                </button>
               </div>
             )}
           </div>

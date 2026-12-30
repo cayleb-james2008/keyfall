@@ -90,7 +90,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
       await app.init({
         width: host.clientWidth || window.innerWidth,
         height: host.clientHeight || window.innerHeight,
-        backgroundColor: 0x000000,
+        backgroundColor: 0x050507,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
         autoDensity: true,

@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { StdObject, TimingPoint, Vec2 } from '../types/beatmap';
-import { clamp, hexToNumber, KAIROS_CYAN, KAIROS_INK } from './colorUtils';
+import { clamp, hexToNumber, KF_CYAN, KF_HIGHWAY, KF_INK } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
 import { ParticleSystem } from './particleSystem';
 import { createSkinTexturePack, type SkinTexturePack } from './skinTextures';
@@ -77,6 +77,7 @@ export class StdRenderer {
     this.particles.setReduceMotion(this.opts.reduceMotion);
     this.backdrop = new StageBackdrop(this.opts.skin.colors.stageBg, this.opts.bgDim, this.opts.coverUrl, this.opts.reduceMotion);
     this.backdrop.setAccent(this.opts.skin.colors.accent);
+    this.backdrop.setShowEqualizer(false);
 
     this.cursorSprite = new Sprite(this.textures.customCursor ?? this.textures.cursor);
     this.cursorSprite.anchor.set(0.5);
@@ -147,15 +148,15 @@ export class StdRenderer {
       this.pfY - 12 * this.pfScale,
       pfW + 24 * this.pfScale,
       pfH + 24 * this.pfScale,
-      24,
-      24,
+      16,
+      16,
     );
     drawStdPlayfieldFrame(this.frameGfx);
 
     const pfBottom = this.pfY + pfH + 12 * this.pfScale;
-    const errorY = Math.min(this.height - 32, Math.max(pfBottom + 66, this.height - 42));
+    const errorY = Math.min(this.height - 34, Math.max(pfBottom + 64, this.height - 42));
     this.hud.layout(Math.round(this.width / 2), Math.round(pfBottom + 18));
-    this.errorBar.setWidth(Math.min(340, Math.max(220, this.width * 0.36)));
+    this.errorBar.setWidth(Math.min(320, Math.max(216, this.width * 0.34)));
     this.errorBar.container.position.set(Math.round(this.width / 2), Math.round(errorY));
   }
 
@@ -165,9 +166,9 @@ export class StdRenderer {
     const fadeIn = Math.min(400, preempt * 0.6);
     const radius = csToRadius(this.opts.cs);
     const palette = this.opts.skin.colors.comboPalette;
-    const borderCol = hexToNumber(this.opts.skin.colors.sliderBorder, KAIROS_INK);
-    const trackCol = hexToNumber(this.opts.skin.colors.sliderTrack, 0x06080d);
-    const approachCol = hexToNumber(this.opts.skin.colors.approachRing, KAIROS_CYAN);
+    const borderCol = hexToNumber(this.opts.skin.colors.sliderBorder, KF_INK);
+    const trackCol = hexToNumber(this.opts.skin.colors.sliderTrack, KF_HIGHWAY);
+    const approachCol = hexToNumber(this.opts.skin.colors.approachRing, KF_CYAN);
     const pulse = this.opts.reduceMotion ? 0 : clamp(frame.bassEnergy ?? 0, 0, 1);
 
     this.backdrop.syncTexture(this.textures.stageBackdrop);
@@ -196,7 +197,7 @@ export class StdRenderer {
     for (let i = visible.length - 1; i >= 0; i--) {
       const obj = visible[i];
       const alpha = clamp((now - (obj.timeMs - preempt)) / fadeIn, 0, 1);
-      const col = hexToNumber(palette[obj.comboIndex % palette.length] ?? '#38BDF8', KAIROS_CYAN);
+      const col = hexToNumber(palette[obj.comboIndex % palette.length] ?? '#38BDF8', KF_CYAN);
 
       if (obj.kind === 'spinner') {
         const rpm = frame.spinnerRpm ?? 0;
@@ -223,6 +224,8 @@ export class StdRenderer {
       c.root.visible = true;
       c.root.position.set(obj.x, obj.y);
       c.root.alpha = frame.hidden ? alpha * clamp((obj.timeMs - now) / 260, 0, 1) : alpha;
+      c.core.texture = this.textures.hitCircleCore;
+      c.core.width = c.core.height = radius * 2;
       c.fill.texture = this.textures.hitCircle;
       c.fill.tint = col;
       c.fill.width = c.fill.height = radius * 2;
@@ -231,6 +234,7 @@ export class StdRenderer {
       c.num.text = String(obj.comboNumber);
       c.num.style.fontSize = Math.round(radius * 0.98);
       const tLeft = clamp((obj.timeMs - now) / preempt, 0, 1);
+      c.approach.texture = this.textures.approachRing;
       c.approach.visible = now <= obj.timeMs;
       c.approach.tint = approachCol;
       c.approach.alpha = alpha * 0.92;
@@ -242,7 +246,7 @@ export class StdRenderer {
     this.trailX[this.trailHead] = clamp(frame.cursor.x, -40, 552);
     this.trailY[this.trailHead] = clamp(frame.cursor.y, -40, 424);
     this.trailCount = Math.min(maxTrail, this.trailCount + 1);
-    drawStdCursorTrail(this.trailGfx, this.trailX, this.trailY, this.trailHead, this.trailCount, TRAIL_CAP, hexToNumber(this.opts.skin.colors.cursorTrail, KAIROS_CYAN));
+    drawStdCursorTrail(this.trailGfx, this.trailX, this.trailY, this.trailHead, this.trailCount, TRAIL_CAP, hexToNumber(this.opts.skin.colors.cursorTrail, KF_CYAN));
 
     this.cursorSprite.texture = this.textures.customCursor ?? this.textures.cursor;
     this.cursorSprite.position.set(frame.cursor.x, frame.cursor.y);

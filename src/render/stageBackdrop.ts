@@ -1,17 +1,47 @@
-import { Assets, ColorMatrixFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { clamp, hexToNumber, KAIROS_CYAN, KAIROS_EMBER, KAIROS_INK } from './colorUtils';
+import { Assets, BlurFilter, ColorMatrixFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { clamp, hexToNumber, KF_GROUND, KF_INK, KF_VERMILION } from './colorUtils';
 import { makeCanvas } from './proceduralPainters';
+
+const EQ_BANDS = 32;
 
 function buildVignetteTexture(): Texture {
   const [c, ctx] = makeCanvas(256, 256);
-  const rad = ctx.createRadialGradient(128, 128, 22, 128, 128, 134);
-  rad.addColorStop(0, 'rgba(0,0,0,0.08)');
-  rad.addColorStop(0.48, 'rgba(0,0,0,0.48)');
-  rad.addColorStop(0.82, 'rgba(0,0,0,0.92)');
-  rad.addColorStop(1, 'rgba(0,0,0,1)');
+  const rad = ctx.createRadialGradient(128, 128, 28, 128, 128, 140);
+  rad.addColorStop(0, 'rgba(5,5,7,0.06)');
+  rad.addColorStop(0.5, 'rgba(5,5,7,0.44)');
+  rad.addColorStop(0.84, 'rgba(5,5,7,0.88)');
+  rad.addColorStop(1, 'rgba(5,5,7,1)');
   ctx.fillStyle = rad;
   ctx.fillRect(0, 0, 256, 256);
   return Texture.from(c);
+}
+
+function loadBlurredCoverTexture(url: string): Promise<Texture | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const w = 448;
+        const h = 252;
+        const bleed = 28;
+        const [c, ctx] = makeCanvas(w, h);
+        const sc = Math.max((w + bleed * 2) / Math.max(1, img.naturalWidth), (h + bleed * 2) / Math.max(1, img.naturalHeight));
+        const dw = img.naturalWidth * sc;
+        const dh = img.naturalHeight * sc;
+        ctx.fillStyle = '#050507';
+        ctx.fillRect(0, 0, w, h);
+        ctx.filter = 'blur(16px) saturate(0.76) brightness(0.82)';
+        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        ctx.filter = 'none';
+        resolve(Texture.from(c));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
 }
 
 export class StageBackdrop {
@@ -20,46 +50,57 @@ export class StageBackdrop {
   private readonly dimOverlay = new Graphics();
   private readonly vignetteSprite: Sprite;
   private readonly vignetteTex: Texture;
-  private readonly archGfx = new Graphics();
-  private readonly pulseGfx = new Graphics();
-  private readonly desatFilter = new ColorMatrixFilter();
+  private readonly eqGfx = new Graphics();
+  private readonly fallbackDesat = new ColorMatrixFilter();
+  private readonly fallbackBlur = new BlurFilter({ strength: 10, quality: 2 });
 
   private sprite: Sprite | null = null;
   private coverTex: Texture | null = null;
+  private ownedCoverTex: Texture | null = null;
+  private coverPreblurred = false;
   private currentUrl: string | undefined;
   private disposed = false;
   private width = 1280;
   private height = 720;
-  private stageBgHex = '#000000';
+  private stageBgHex = '#050507';
   private dim = 0.78;
   private reduceMotion = false;
-  private accentColor = KAIROS_CYAN;
+  private showEqualizer = true;
+  private accentColor = KF_VERMILION;
 
-  // Playfield rectangle used to anchor flanking architectural telemetry rails.
+  // Highway bounds used to flank stereo audio-reactive hairline filaments.
   private pfX = 424;
   private pfY = 0;
   private pfW = 432;
   private pfH = 720;
-  private leftGap = 22;
-  private rightGap = 22;
+  private leftGap = 16;
+  private rightGap = 16;
+  private maxFilamentPx = 40;
 
-  // Smoothed bass telemetry state (zero per-frame allocations).
+  // Pre-allocated audio smoothing buffers (zero GC per frame).
   private smoothBass = 0;
-  private readonly barHistory = new Float32Array(28);
-  private historyAccum = 0;
+  private smoothMid = 0;
+  private readonly eqLevels = new Float32Array(EQ_BANDS);
+  private readonly eqEnvelope = new Float32Array(EQ_BANDS);
 
   constructor(stageBgHex: string, dim: number, coverUrl?: string, reduceMotion = false) {
     this.stageBgHex = stageBgHex;
     this.dim = dim;
     this.reduceMotion = reduceMotion;
-    this.desatFilter.saturate(-0.76, false);
-    this.desatFilter.brightness(0.76, true);
+    this.fallbackDesat.saturate(-0.68, false);
+    this.fallbackDesat.brightness(0.78, true);
+
+    for (let i = 0; i < EQ_BANDS; i++) {
+      const u = (i / (EQ_BANDS - 1)) * 2 - 1;
+      // Smooth acoustic bell curve strongest around lower-mid highway center.
+      this.eqEnvelope[i] = Math.exp(-u * u * 2.1);
+    }
 
     this.vignetteTex = buildVignetteTexture();
     this.vignetteSprite = new Sprite(this.vignetteTex);
-    this.vignetteSprite.alpha = 0.96;
+    this.vignetteSprite.alpha = 0.94;
 
-    this.container.addChild(this.groundGfx, this.dimOverlay, this.vignetteSprite, this.archGfx, this.pulseGfx);
+    this.container.addChild(this.groundGfx, this.dimOverlay, this.vignetteSprite, this.eqGfx);
     if (coverUrl) void this.setCoverUrl(coverUrl);
   }
 
@@ -67,50 +108,73 @@ export class StageBackdrop {
     this.reduceMotion = value;
     if (value) {
       this.smoothBass = 0;
-      this.barHistory.fill(0);
-      this.pulseGfx.clear();
+      this.smoothMid = 0;
+      this.eqLevels.fill(0);
+      this.eqGfx.clear();
     }
+  }
+
+  setShowEqualizer(value: boolean): void {
+    this.showEqualizer = value;
+    if (!value) this.eqGfx.clear();
   }
 
   setAccent(hex: string): void {
-    this.accentColor = hexToNumber(hex, KAIROS_CYAN);
+    this.accentColor = hexToNumber(hex, KF_VERMILION);
   }
 
-  setPlayfieldRect(x: number, y: number, w: number, h: number, leftGap = 22, rightGap = 22): void {
-    if (
-      Math.abs(x - this.pfX) < 1 &&
-      Math.abs(y - this.pfY) < 1 &&
-      Math.abs(w - this.pfW) < 1 &&
-      Math.abs(h - this.pfH) < 1 &&
-      Math.abs(leftGap - this.leftGap) < 1 &&
-      Math.abs(rightGap - this.rightGap) < 1
-    ) {
-      return;
-    }
+  setPlayfieldRect(x: number, y: number, w: number, h: number, leftGap = 16, rightGap = 16, maxFilamentPx = 40): void {
     this.pfX = x;
     this.pfY = y;
     this.pfW = w;
     this.pfH = h;
     this.leftGap = leftGap;
     this.rightGap = rightGap;
-    this.redrawArchitecture();
+    this.maxFilamentPx = clamp(maxFilamentPx, 12, 48);
   }
 
   async setCoverUrl(url?: string): Promise<void> {
     if (url === this.currentUrl) return;
     this.currentUrl = url;
+    this.releaseOwnedCover();
     this.coverTex = null;
+    this.coverPreblurred = false;
     if (!url) {
       if (this.sprite) this.sprite.visible = false;
       return;
     }
+
+    const blurred = await loadBlurredCoverTexture(url);
+    if (this.disposed || url !== this.currentUrl) {
+      blurred?.destroy(true);
+      return;
+    }
+    if (blurred) {
+      this.ownedCoverTex = blurred;
+      this.coverTex = blurred;
+      this.coverPreblurred = true;
+      this.syncTexture(null);
+      return;
+    }
+
     try {
       const tex = await Assets.load<Texture>(url);
       if (this.disposed || !tex || url !== this.currentUrl) return;
       this.coverTex = tex;
+      this.coverPreblurred = false;
       this.syncTexture(null);
     } catch {
-      // Pure black arena remains active when cover art fails to load.
+      // Anechoic #050507 arena remains active when cover art fails to load.
+    }
+  }
+
+  private releaseOwnedCover(): void {
+    if (this.ownedCoverTex) {
+      if (this.sprite && this.sprite.texture === this.ownedCoverTex) {
+        this.sprite.visible = false;
+      }
+      this.ownedCoverTex.destroy(true);
+      this.ownedCoverTex = null;
     }
   }
 
@@ -120,16 +184,17 @@ export class StageBackdrop {
       if (this.sprite) this.sprite.visible = false;
       return;
     }
+    const needsFallbackBlur = skinBackdrop === null && !this.coverPreblurred;
     if (!this.sprite) {
       this.sprite = new Sprite(tex);
       this.sprite.anchor.set(0.5);
-      this.sprite.filters = [this.desatFilter];
       this.container.addChildAt(this.sprite, 1);
     } else if (this.sprite.texture !== tex) {
       this.sprite.texture = tex;
     }
+    this.sprite.filters = needsFallbackBlur ? [this.fallbackDesat, this.fallbackBlur] : null;
     this.sprite.visible = true;
-    this.sprite.alpha = clamp(1 - this.dim * 0.72, 0.08, 0.48);
+    this.sprite.alpha = 1;
     this.fitSprite();
   }
 
@@ -138,124 +203,61 @@ export class StageBackdrop {
     const sc = Math.max(
       this.width / Math.max(1, this.sprite.texture.width),
       this.height / Math.max(1, this.sprite.texture.height),
-    );
+    ) * 1.04;
     this.sprite.scale.set(sc);
     this.sprite.position.set(this.width / 2, this.height / 2);
   }
 
-  private redrawArchitecture(): void {
-    const g = this.archGfx;
+  update(bassEnergy = 0, songTimeMs = 0, dtSeconds = 0.016, midEnergy?: number): void {
+    const g = this.eqGfx;
     g.clear();
+    if (this.reduceMotion || !this.showEqualizer) return;
 
-    const w = this.width;
-    const h = this.height;
-    const grid = 84;
-    const leftEdge = Math.floor(this.pfX);
-    const rightEdge = Math.ceil(this.pfX + this.pfW);
+    const dt = clamp(dtSeconds, 0.001, 0.05);
+    const bass = clamp(bassEnergy, 0, 1);
+    const transient = clamp(bass - this.smoothBass, 0, 1);
+    const mid = midEnergy !== undefined ? clamp(midEnergy, 0, 1) : clamp(bass * 0.55 + transient * 1.6, 0, 1);
 
-    // Subtle Kairos drafting '+' crosshair field outside the active playfield.
-    for (let y = 48; y < h - 36; y += grid) {
-      for (let x = 44; x < w - 36; x += grid) {
-        if (x > leftEdge - this.leftGap - 8 && x < rightEdge + this.rightGap + 8) continue;
-        const edgeFade = clamp(1 - Math.abs(x - w / 2) / (w * 0.56), 0.25, 1);
-        const a = 0.13 * edgeFade;
-        g.moveTo(x - 3, y).lineTo(x + 3, y).stroke({ width: 1, color: KAIROS_INK, alpha: a });
-        g.moveTo(x, y - 3).lineTo(x, y + 3).stroke({ width: 1, color: KAIROS_INK, alpha: a });
-      }
-    }
+    this.smoothBass += (bass - this.smoothBass) * (bass > this.smoothBass ? 0.42 : 0.12);
+    this.smoothMid += (mid - this.smoothMid) * (mid > this.smoothMid ? 0.38 : 0.14);
 
-    // Flanking architectural telemetry rails on left and right of playfield.
-    const leftRailX = leftEdge - this.leftGap;
-    const rightRailX = rightEdge + this.rightGap;
-    const topY = Math.max(66, this.pfY + 18);
-    const botY = Math.min(h - 54, this.pfY + this.pfH - 18);
-    if (botY <= topY + 60) return;
-
-    const drawSideRail = (rx: number, dir: -1 | 1) => {
-      if (rx < 28 || rx > w - 28) return;
-      g.moveTo(rx, topY).lineTo(rx, botY).stroke({ width: 1, color: KAIROS_INK, alpha: 0.14 });
-      // Top & bottom cap ticks
-      g.moveTo(rx, topY).lineTo(rx + dir * 10, topY).stroke({ width: 1.5, color: KAIROS_INK, alpha: 0.42 });
-      g.moveTo(rx, botY).lineTo(rx + dir * 10, botY).stroke({ width: 1.5, color: KAIROS_INK, alpha: 0.42 });
-
-      const step = 16;
-      let idx = 0;
-      for (let y = topY; y <= botY; y += step) {
-        const major = idx % 6 === 0;
-        const mid = idx % 3 === 0;
-        const len = major ? 10 : mid ? 6 : 3;
-        g.moveTo(rx, y).lineTo(rx + dir * len, y).stroke({
-          width: major ? 1.2 : 1,
-          color: major ? KAIROS_INK : 0x868e95,
-          alpha: major ? 0.3 : 0.14,
-        });
-        idx++;
-      }
-    };
-
-    drawSideRail(leftRailX, -1);
-    drawSideRail(rightRailX, 1);
-  }
-
-  update(bassEnergy = 0, songTimeMs = 0, dtSeconds = 0.016): void {
-    const g = this.pulseGfx;
-    g.clear();
-    if (this.reduceMotion) return;
-
-    const target = clamp(bassEnergy, 0, 1);
-    const rate = target > this.smoothBass ? 0.45 : 0.14;
-    this.smoothBass += (target - this.smoothBass) * rate;
-
-    this.historyAccum += dtSeconds;
-    if (this.historyAccum >= 0.045) {
-      this.historyAccum = 0;
-      for (let i = this.barHistory.length - 1; i > 0; i--) {
-        this.barHistory[i] = this.barHistory[i - 1];
-      }
-      const wave = 0.08 + 0.06 * Math.sin(songTimeMs * 0.0042);
-      this.barHistory[0] = clamp(this.smoothBass * 0.88 + wave, 0.04, 1);
-    }
-
-    const leftEdge = Math.floor(this.pfX);
-    const rightEdge = Math.ceil(this.pfX + this.pfW);
-    const leftRailX = leftEdge - this.leftGap;
-    const rightRailX = rightEdge + this.rightGap;
-    const topY = Math.max(72, this.pfY + 24);
-    const botY = Math.min(this.height - 60, this.pfY + this.pfH - 24);
+    const leftBase = Math.floor(this.pfX) - this.leftGap;
+    const rightBase = Math.ceil(this.pfX + this.pfW) + this.rightGap;
+    const topY = Math.max(96, this.pfY + this.pfH * 0.16);
+    const botY = Math.min(this.height - 96, this.pfY + this.pfH * 0.82);
     const span = botY - topY;
     if (span < 80) return;
 
-    const count = this.barHistory.length;
-    const step = span / (count - 1);
-    const maxLen = Math.min(54, Math.max(20, leftRailX - 36));
-    const accent = this.smoothBass > 0.52 ? KAIROS_EMBER : this.accentColor;
+    const maxLen = Math.min(this.maxFilamentPx, Math.max(12, Math.min(leftBase - 24, this.width - rightBase - 24)));
+    if (maxLen < 12) return;
 
-    // Symmetric bass-reactive drafting hairlines radiating from both telemetry rails.
-    for (let i = 0; i < count; i++) {
-      const y = topY + i * step;
-      const distFromMid = Math.abs(i / (count - 1) - 0.5) * 2;
-      const envelope = 1 - distFromMid * 0.55;
-      const amp = this.barHistory[i] * envelope;
-      const len = 4 + amp * maxLen;
-      const alpha = 0.08 + amp * 0.34;
-      const col = i === 0 || (amp > 0.62 && i % 4 === 0) ? accent : KAIROS_INK;
+    const tSec = songTimeMs * 0.001;
+    const step = span / (EQ_BANDS - 1);
+    const decay = clamp(dt * 12, 0.08, 0.35);
 
-      if (leftRailX > 36) {
-        g.moveTo(leftRailX - 12, y).lineTo(leftRailX - 12 - len, y).stroke({ width: 1, color: col, alpha });
+    for (let i = 0; i < EQ_BANDS; i++) {
+      const frac = i / (EQ_BANDS - 1);
+      // Lower half tracks warm bass fundamental; upper half tracks harmonic mid shimmer.
+      const bandMix = frac < 0.5 ? this.smoothBass : this.smoothMid;
+      const harmonic = 0.5 + 0.5 * Math.sin(tSec * (2.6 + frac * 3.8) + i * 0.62);
+      const ripple = 0.5 + 0.5 * Math.cos(tSec * 1.9 - i * 0.41);
+      const idleFloor = 0.05 + 0.03 * harmonic;
+      const target = clamp((idleFloor + bandMix * (0.5 + 0.5 * harmonic * ripple)) * this.eqEnvelope[i], 0.03, 1);
+      this.eqLevels[i] += (target - this.eqLevels[i]) * (target > this.eqLevels[i] ? 0.44 : decay);
+
+      const amp = this.eqLevels[i];
+      const y = Math.round(topY + i * step) + 0.5;
+      const len = 3 + amp * maxLen;
+      const alpha = 0.07 + amp * 0.28;
+      const isPeak = amp > 0.52 && (i % 3 === 0);
+      const col = isPeak ? this.accentColor : KF_INK;
+
+      if (leftBase > 28) {
+        g.moveTo(leftBase, y).lineTo(leftBase - len, y).stroke({ width: 1, color: col, alpha });
       }
-      if (rightRailX < this.width - 36) {
-        g.moveTo(rightRailX + 12, y).lineTo(rightRailX + 12 + len, y).stroke({ width: 1, color: col, alpha });
+      if (rightBase < this.width - 28) {
+        g.moveTo(rightBase, y).lineTo(rightBase + len, y).stroke({ width: 1, color: col, alpha });
       }
-    }
-
-    // Subtle synchronized precision datum marker gliding along the rails.
-    const scanT = ((songTimeMs * 0.00018) % 1 + 1) % 1;
-    const scanY = topY + scanT * span;
-    if (leftRailX > 36) {
-      g.rect(leftRailX - 4, scanY - 1, 5, 2).fill({ color: KAIROS_EMBER, alpha: 0.6 + this.smoothBass * 0.35 });
-    }
-    if (rightRailX < this.width - 36) {
-      g.rect(rightRailX - 1, scanY - 1, 5, 2).fill({ color: KAIROS_EMBER, alpha: 0.6 + this.smoothBass * 0.35 });
     }
   }
 
@@ -266,25 +268,25 @@ export class StageBackdrop {
     this.dim = clamp(dim, 0, 1);
 
     this.groundGfx.clear();
-    this.groundGfx.rect(0, 0, this.width, this.height).fill({ color: 0x000000, alpha: 1 });
+    this.groundGfx.rect(0, 0, this.width, this.height).fill({ color: KF_GROUND, alpha: 1 });
 
     this.dimOverlay.clear();
-    const tint = hexToNumber(this.stageBgHex, 0x000000);
-    this.dimOverlay.rect(0, 0, this.width, this.height).fill({ color: tint, alpha: clamp(0.45 + this.dim * 0.5, 0.45, 0.96) });
+    const tint = hexToNumber(this.stageBgHex, KF_GROUND);
+    this.dimOverlay.rect(0, 0, this.width, this.height).fill({ color: tint, alpha: clamp(0.22 + this.dim * 0.72, 0.22, 0.98) });
 
     this.vignetteSprite.position.set(0, 0);
     this.vignetteSprite.width = this.width;
     this.vignetteSprite.height = this.height;
 
     if (this.sprite) {
-      this.sprite.alpha = clamp(1 - this.dim * 0.72, 0.08, 0.48);
+      this.sprite.alpha = 1;
       this.fitSprite();
     }
-    this.redrawArchitecture();
   }
 
   destroy(): void {
     this.disposed = true;
+    this.releaseOwnedCover();
     this.vignetteTex.destroy(true);
     this.container.destroy({ children: true });
   }

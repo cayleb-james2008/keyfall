@@ -1,12 +1,16 @@
 import type {
   DifficultyStats,
   DifficultySummary,
-  ManiaNote,
+  ParsedBeatmap,
   SongSummary,
   SourceKind,
 } from '../types/beatmap';
 import type { GradeType, JudgmentType } from '../types/replay';
-import type { SceneSongData } from '../scenes/sceneTypes';
+import type {
+  PreviewBeatmapData,
+  PreviewManiaNote,
+  PreviewStdPoint,
+} from '../scenes/sceneTypes';
 
 export function formatTime(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -25,6 +29,19 @@ export function formatAccuracy(acc: number): string {
 
 export function formatStars(sr: number): string {
   return `${sr.toFixed(2)}★`;
+}
+
+export function formatStarRange(difficulties: readonly DifficultySummary[]): string {
+  if (difficulties.length === 0) return '—';
+  let lo = difficulties[0].starRating;
+  let hi = lo;
+  for (let i = 1; i < difficulties.length; i++) {
+    const sr = difficulties[i].starRating;
+    if (sr < lo) lo = sr;
+    if (sr > hi) hi = sr;
+  }
+  if (hi - lo < 0.15) return `${hi.toFixed(1)}★`;
+  return `${lo.toFixed(1)}–${hi.toFixed(1)}★`;
 }
 
 export function formatCount(n: number): string {
@@ -50,47 +67,46 @@ export function formatMapperLabel(source: SourceKind, engine?: string): string {
   }
 }
 
-export function computeLaneWeights(notes: readonly ManiaNote[]): [number, number, number, number] | undefined {
-  if (notes.length === 0) return undefined;
-  const counts: [number, number, number, number] = [0, 0, 0, 0];
-  for (const n of notes) {
-    if (n.lane >= 0 && n.lane < 4) counts[n.lane] += 1;
-  }
-  const maxC = Math.max(1, counts[0], counts[1], counts[2], counts[3]);
-  return [counts[0] / maxC, counts[1] / maxC, counts[2] / maxC, counts[3] / maxC];
-}
-
-export function buildSceneSongData(
+export function buildPreviewBeatmapData(
   song: SongSummary | null,
   diff: DifficultySummary | null,
   stats: DifficultyStats | null,
-  laneWeights?: [number, number, number, number]
-): SceneSongData | null {
+  parsed: ParsedBeatmap | null
+): PreviewBeatmapData | null {
   if (!song || !diff) return null;
-  const bins = stats?.bins ?? [];
-  const durationMs = diff.lengthMs || song.lengthMs || 120000;
-  let peakIdx = 0;
-  for (let i = 1; i < bins.length; i++) {
-    if (bins[i] > bins[peakIdx]) peakIdx = i;
+
+  const durationMs = parsed?.lengthMs || diff.lengthMs || song.lengthMs || 120000;
+  let maniaNotes: PreviewManiaNote[] | undefined;
+  let stdPoints: PreviewStdPoint[] | undefined;
+
+  if (parsed && diff.mode === 'mania' && parsed.maniaNotes.length > 0) {
+    maniaNotes = parsed.maniaNotes.map((n) => ({
+      timeMs: n.timeMs,
+      lane: n.lane,
+      endTimeMs: n.endTimeMs ?? undefined,
+    }));
+  } else if (parsed && diff.mode === 'std' && parsed.stdObjects.length > 0) {
+    stdPoints = [];
+    for (const obj of parsed.stdObjects) {
+      if (obj.kind === 'circle' || obj.kind === 'slider') {
+        stdPoints.push({
+          timeMs: obj.timeMs,
+          x: obj.x,
+          y: obj.y,
+          isSlider: obj.kind === 'slider',
+        });
+      }
+    }
   }
-  const peakTimeMs =
-    bins.length > 1
-      ? Math.round((peakIdx / (bins.length - 1)) * durationMs)
-      : Math.round(durationMs * 0.5);
+
   return {
-    title: song.title,
-    artist: song.artist,
-    bpm: diff.bpm || song.bpm,
-    durationMs,
-    npsBins: bins,
-    peakNps: stats?.peakNps ?? diff.peakNps ?? 0,
-    peakTimeMs,
-    lnPercent: diff.lnPercent,
-    objectCount: diff.objectCount,
     mode: diff.mode,
-    starRating: diff.starRating,
-    difficultyName: diff.name,
-    laneWeights,
+    bpm: diff.bpm || song.bpm || 120,
+    durationMs,
+    npsBins: stats?.bins ?? [],
+    peakNps: stats?.peakNps ?? diff.peakNps ?? 0,
+    maniaNotes,
+    stdPoints,
   };
 }
 
@@ -114,17 +130,17 @@ export function gradeColor(grade: GradeType): string {
 export function judgmentColor(j: JudgmentType): string {
   switch (j) {
     case 'MAX':
-      return '#f4f4f2';
+      return '#F4F2ED';
     case '300':
-      return '#38bdf8';
+      return '#38BDF8';
     case '200':
-      return '#37b87c';
+      return '#22C55E';
     case '100':
-      return '#ff6a2b';
+      return '#F59E0B';
     case '50':
-      return '#b4bbc1';
+      return '#9A9893';
     case 'MISS':
-      return '#f0505b';
+      return '#FF3D2E';
   }
 }
 
