@@ -142,6 +142,13 @@ export function App() {
     window.setTimeout(() => setOffsetToast(null), 1200);
   }, [store]);
 
+  const handleAdjustScrollSpeed = useCallback((delta: number) => {
+    const next = Math.max(10, Math.min(40, store.scrollSpeed + delta));
+    store.setScrollSpeed(next);
+    setOffsetToast(`Scroll Speed: ${next}`);
+    window.setTimeout(() => setOffsetToast(null), 1200);
+  }, [store]);
+
   const controller = useGameplayController({
     session: phase === 'playing' || phase === 'paused' ? session : null,
     skin: activeSkin,
@@ -161,6 +168,7 @@ export function App() {
     onTogglePause: () => setPhase((p) => (p === 'playing' ? 'paused' : p === 'paused' ? 'playing' : p)),
     onRetry: () => { if (session) void startSong(session.song.id, session.diffId, session.mods.auto); },
     onAdjustOffset: handleAdjustOffset,
+    onAdjustScrollSpeed: handleAdjustScrollSpeed,
   });
 
   useBridgeAndKeys({
@@ -205,6 +213,7 @@ export function App() {
           modeFilter={modeFilter}
           search={search}
           mods={store.mods}
+          scrollSpeed={store.scrollSpeed}
           activeSkinName={activeSkin.name}
           health={health}
           previewMuted={previewMuted}
@@ -225,6 +234,7 @@ export function App() {
           onSearch={setSearch}
           onToggleMod={(key) => store.setMods({ [key]: !store.mods[key] } as Partial<ModFlags>)}
           onRateChange={(rate) => store.setMods({ rate })}
+          onScrollSpeedChange={store.setScrollSpeed}
           onResetMods={store.resetMods}
           onSeekPreview={handleSeekPreview}
           onTogglePreviewMute={() => setPreviewMuted((m) => !m)}

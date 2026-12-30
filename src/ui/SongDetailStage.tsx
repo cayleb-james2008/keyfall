@@ -20,6 +20,7 @@ interface SongDetailStageProps {
   song: SongSummary | null;
   diff: DifficultySummary | null;
   mods: ModFlags;
+  scrollSpeed: number;
   activeSkinName: string;
   stats: DifficultyStats | null;
   bestGrade?: GradeType;
@@ -28,13 +29,14 @@ interface SongDetailStageProps {
   onSelectDiff: (diffId: string) => void;
   onToggleMod: (mod: keyof ModFlags) => void;
   onRateChange: (rate: number) => void;
+  onScrollSpeedChange: (speed: number) => void;
   onResetMods: () => void;
   onSeekPreview: (timeMs: number) => void;
   onPlay: (auto?: boolean) => void;
 }
 
 export function SongDetailStage(props: SongDetailStageProps) {
-  const { song, diff, mods, activeSkinName, stats, bestGrade, previewTimeMs, reduceMotion } = props;
+  const { song, diff, mods, scrollSpeed, activeSkinName, stats, bestGrade, previewTimeMs, reduceMotion } = props;
   const [modsOpen, setModsOpen] = useState(false);
   const cmdWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -199,6 +201,24 @@ export function SongDetailStage(props: SongDetailStageProps) {
                 aria-label="Playback rate"
                 className="kf-slider"
                 onChange={(e) => props.onRateChange(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="kf-rate-row">
+              <div className="kf-rate-head">
+                <label htmlFor="kf-scroll-slider">Scroll Speed (4K)</label>
+                <span className="tabular" style={{ color: 'var(--ink)' }}>{scrollSpeed}</span>
+              </div>
+              <input
+                id="kf-scroll-slider"
+                type="range"
+                min={10}
+                max={40}
+                step={1}
+                value={scrollSpeed}
+                aria-label="Scroll speed"
+                className="kf-slider"
+                onChange={(e) => props.onScrollSpeedChange(Number(e.target.value))}
               />
             </div>
 

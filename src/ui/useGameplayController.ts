@@ -17,6 +17,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(EMPTY_SNAPSHOT);
   const maniaRef = useRef<ManiaEngine | null>(null);
+  const maniaRendererRef = useRef<ManiaRenderer | null>(null);
   const stdRef = useRef<StdEngine | null>(null);
   const clockRef = useRef<TimingClock | null>(null);
   const pausedRef = useRef(opts.paused);
@@ -34,6 +35,10 @@ export function useGameplayController(opts: GameplayControllerOptions) {
   useEffect(() => {
     clockRef.current?.setOffsetMs(opts.audioOffsetMs);
   }, [opts.audioOffsetMs]);
+
+  useEffect(() => {
+    maniaRendererRef.current?.setOptions({ scrollSpeed: opts.scrollSpeed });
+  }, [opts.scrollSpeed]);
 
   useEffect(() => {
     const session = opts.session;
@@ -107,6 +112,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
           timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
         });
         maniaRenderer.resize(app.screen.width, app.screen.height);
+        maniaRendererRef.current = maniaRenderer;
         app.stage.addChild(maniaRenderer.root);
       } else if (stdEngine) {
         stdRenderer = createStdRenderer({
@@ -196,6 +202,8 @@ export function useGameplayController(opts: GameplayControllerOptions) {
       if (e.code === 'Backquote') { e.preventDefault(); opts.onRetry(); return; }
       if (e.code === 'Minus') { e.preventDefault(); opts.onAdjustOffset(-5); return; }
       if (e.code === 'Equal') { e.preventDefault(); opts.onAdjustOffset(5); return; }
+      if (e.code === 'F3' && maniaRef.current) { e.preventDefault(); opts.onAdjustScrollSpeed(-1); return; }
+      if (e.code === 'F4' && maniaRef.current) { e.preventDefault(); opts.onAdjustScrollSpeed(1); return; }
       if (pausedRef.current || !clockRef.current) return;
       const nowMs = clockRef.current.nowMs();
       if (maniaRef.current) {
@@ -250,6 +258,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
       maniaRenderer?.destroy();
       stdRenderer?.destroy();
       app?.destroy(true);
+      maniaRendererRef.current = null;
       maniaRef.current = null;
       stdRef.current = null;
       clockRef.current = null;
