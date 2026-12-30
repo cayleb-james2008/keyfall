@@ -87,6 +87,7 @@ export interface DifficultySummary {
   mode: GameMode;
   starRating: number;
   bpm: number;
+  offsetMs?: number;
   lengthMs: number;
   objectCount: number;
   lnPercent: number;
@@ -111,6 +112,7 @@ export interface SongSummary {
   source: SourceKind;
   sourceUrl?: string;
   bpm: number;
+  offsetMs?: number;
   lengthMs: number;
   previewTimeMs: number;
   audioUrl: string;

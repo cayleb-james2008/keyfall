@@ -7,9 +7,10 @@ from dataclasses import dataclass, field
 
 import rosu_pp_py as rosu
 
+from .chart_gates import ChartQualityMetrics, audit_mania_quality, enforce_mania_gates
+
 MANIA_COL_X = (64, 192, 320, 448)
-STD_MIN_X, STD_MAX_X = 0, 512
-STD_MIN_Y, STD_MAX_Y = 0, 384
+STD_MIN_X, STD_MAX_X, STD_MIN_Y, STD_MAX_Y = 0, 512, 0, 384
 
 
 @dataclass
@@ -23,6 +24,7 @@ class QAReport:
     issues: list[str] = field(default_factory=list)
     repairs: list[str] = field(default_factory=list)
     osu_text: str = ""
+    quality: ChartQualityMetrics | None = None
 
 
 def _parse_sections(osu_text: str) -> tuple[list[tuple[str, list[str]]], int, int]:
@@ -66,8 +68,7 @@ def _repair_timing_points(lines: list[str], repairs: list[str]) -> list[str]:
             repairs.append(f"Removed malformed timing point: {s[:40]}")
             continue
         try:
-            t_ms = float(parts[0])
-            beat_len = float(parts[1])
+            t_ms, beat_len = float(parts[0]), float(parts[1])
         except ValueError:
             repairs.append(f"Removed non-numeric timing point: {s[:40]}")
             continue
@@ -75,27 +76,21 @@ def _repair_timing_points(lines: list[str], repairs: list[str]) -> list[str]:
             repairs.append("Removed NaN/Inf timing point")
             continue
         if t_ms < 0:
-            t_ms = 0.0
-            parts[0] = "0"
+            t_ms, parts[0] = 0.0, "0"
             repairs.append("Clamped negative timing point time to 0ms")
-        uninherited = True
-        if len(parts) >= 7:
-            uninherited = parts[6].strip() == "1"
+        uninherited = parts[6].strip() == "1" if len(parts) >= 7 else True
         if uninherited:
             if beat_len <= 0:
-                beat_len = 500.0
-                parts[1] = "500"
+                beat_len, parts[1] = 500.0, "500"
                 repairs.append("Replaced non-positive BPM beat length with 500ms (120 BPM)")
             has_uninherited = True
         elif beat_len == 0:
             parts[1] = "-100"
             repairs.append("Replaced zero inherited SV with -100 (1.0x)")
         valid.append((t_ms, ",".join(parts)))
-
     if not has_uninherited:
         valid.insert(0, (0.0, "0,500,4,2,0,80,1,0"))
         repairs.append("Inserted default 120 BPM uninherited timing point")
-
     valid.sort(key=lambda item: item[0])
     return [item[1] for item in valid] + [""]
 
@@ -230,27 +225,26 @@ def compute_star_rating(osu_text: str) -> float:
     return round(stars, 2) if math.isfinite(stars) else 0.0
 
 
-def validate_and_repair(osu_text: str, auto_repair: bool = True) -> QAReport:
+def validate_and_repair(
+    osu_text: str,
+    auto_repair: bool = True,
+    beat_times_ms: list[float] | None = None,
+    enforce_gates: bool = False,
+    strict_gates: bool = False,
+) -> QAReport:
     """Validate and optionally repair a .osu chart, returning exact rosu-pp-py stars."""
     sections, mode_int, key_count = _parse_sections(osu_text)
     mode_name = "mania" if mode_int == 3 else "standard"
     issues: list[str] = []
     repairs: list[str] = []
-
     section_map = {name: lines for name, lines in sections}
-    if "[TimingPoints]" not in section_map:
-        issues.append("Missing [TimingPoints] section")
-        if auto_repair:
-            sections.append(("[TimingPoints]", []))
-    if "[HitObjects]" not in section_map:
-        issues.append("Missing [HitObjects] section")
-        if auto_repair:
-            sections.append(("[HitObjects]", []))
-
+    for sec in ("[TimingPoints]", "[HitObjects]"):
+        if sec not in section_map:
+            issues.append(f"Missing {sec} section")
+            if auto_repair:
+                sections.append((sec, []))
     out_lines: list[str] = []
-    obj_count = 0
-    ln_count = 0
-
+    obj_count, ln_count = 0, 0
     for name, lines in sections:
         if name == "__header__":
             out_lines.extend(lines)
@@ -260,10 +254,7 @@ def validate_and_repair(osu_text: str, auto_repair: bool = True) -> QAReport:
             out_lines.extend(_repair_timing_points(lines, repairs))
         elif name == "[HitObjects]":
             if auto_repair:
-                if mode_int == 3:
-                    cleaned, ln_count = _repair_mania_objects(lines, key_count, repairs)
-                else:
-                    cleaned = _repair_std_objects(lines, repairs)
+                cleaned, ln_count = (_repair_mania_objects(lines, key_count, repairs) if mode_int == 3 else (_repair_std_objects(lines, repairs), 0))
                 obj_count = len(cleaned)
                 out_lines.extend(cleaned)
             else:
@@ -272,27 +263,28 @@ def validate_and_repair(osu_text: str, auto_repair: bool = True) -> QAReport:
                 out_lines.extend(non_empty)
         else:
             out_lines.extend(lines)
-
     repaired_text = "\n".join(out_lines).rstrip() + "\n"
+    quality: ChartQualityMetrics | None = None
+    if mode_int == 3 and key_count == 4 and obj_count > 0:
+        if enforce_gates:
+            repaired_text, quality = enforce_mania_gates(repaired_text, beat_times_ms=beat_times_ms, auto_repair=auto_repair, strict=True)
+            repairs.extend(quality.repairs)
+            s_post, _, _ = _parse_sections(repaired_text)
+            ho = next((l for n, l in s_post if n == "[HitObjects]"), [])
+            non_empty = [r for r in ho if r.strip()]
+            obj_count = len(non_empty)
+            ln_count = sum(1 for r in non_empty if (int(r.split(",")[3]) & 128))
+        else:
+            quality = audit_mania_quality(repaired_text, beat_times_ms=beat_times_ms, strict=False)
+        if strict_gates and not quality.gates_passed:
+            issues.extend(quality.gate_failures)
     if obj_count == 0:
         issues.append("Beatmap has zero hit objects")
-
     stars = 0.0
     if obj_count > 0:
         try:
             stars = compute_star_rating(repaired_text)
         except Exception as exc:
             issues.append(f"rosu-pp-py calculation failed: {exc}")
-
     valid = len(issues) == 0 and obj_count > 0 and stars >= 0.0
-    return QAReport(
-        valid=valid,
-        repaired=len(repairs) > 0,
-        mode=mode_name,
-        stars=stars,
-        object_count=obj_count,
-        ln_count=ln_count,
-        issues=issues,
-        repairs=repairs,
-        osu_text=repaired_text,
-    )
+    return QAReport(valid, len(repairs) > 0, mode_name, stars, obj_count, ln_count, issues, repairs, repaired_text, quality)

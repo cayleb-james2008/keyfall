@@ -134,7 +134,7 @@ export function GameplayView({
           <div className="kf-hud-track">
             <span className="kf-badge">{snapshot.mode === 'mania' ? '4K' : 'Std'}</span>
             <span>{songTitle}</span>
-            <span className="kf-hud-diff">{difficultyName}</span>
+            <span className="kf-hud-diff">{snapshot.mode === 'mania' ? difficultyName.replace(/\s*\b4K\b/i, '').trim() : difficultyName}</span>
             {snapshot.mods.auto && <span className="kf-badge kf-badge--accent">Auto</span>}
             <span ref={hudDomRefs?.fpsRef} className="kf-hud-fps tabular" data-testid="hud-fps">— FPS</span>
           </div>

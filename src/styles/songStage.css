@@ -242,13 +242,13 @@
   position: absolute;
   left: 0;
   bottom: calc(100% + 10px);
-  z-index: 20;
+  z-index: 35;
   width: min(490px, 100%);
   padding: 14px 16px;
   border-radius: var(--radius);
-  border: 1px solid var(--hairline-strong);
-  background: rgba(12, 12, 16, 0.97);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.85);
+  border: 1px solid rgba(214, 195, 144, 0.28);
+  background: #0d0f17;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.94);
   display: flex;
   flex-direction: column;
   gap: 14px;

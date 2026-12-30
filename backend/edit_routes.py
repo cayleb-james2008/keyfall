@@ -75,7 +75,8 @@ async def _run_stitch_job(job_id: str, title: str, theme_tag: str, urls: list[st
         job.push("Stitching journey", 0.36, f"Crossfading {len(clips)} clips into 720p journey...")
         journey = await asyncio.to_thread(stitch_clips_to_journey, clips, song_dir)
         audio_path = song_dir / "audio.ogg"
-        timing = await asyncio.to_thread(analyze_timing, audio_path, False)
+        timing = await asyncio.to_thread(analyze_timing, audio_path, True)
+        beat_ms = [b * 1000.0 for b in timing.beat_times]
 
         use_gpu = engine not in {"dsp", "musical-dsp", "fast"}
         async with gpu_semaphore:
@@ -85,17 +86,20 @@ async def _run_stitch_job(job_id: str, title: str, theme_tag: str, urls: list[st
                 audio_path, title, theme_tag, timing,
                 journey["subtitles"], journey["crescendos"], use_gpu,
             )
-            qa = validate_and_repair(res.osu_text, auto_repair=True)
+            qa = validate_and_repair(res.osu_text, auto_repair=True, beat_times_ms=beat_ms, enforce_gates=True, strict_gates=True)
             if not qa.valid:
                 raise RuntimeError(f"Map failed QA for Signature 4K: {', '.join(qa.issues)}")
             fname = "signature-4k.osu"
             (song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
-            diffs = [{
+            entry = {
                 "id": "signature-4k", "name": "4K", "mode": "mania",
                 "stars": qa.stars, "objectCount": qa.object_count,
                 "lnCount": qa.ln_count, "file": fname,
                 "engine": res.engine, "stemMapped": True,
-            }]
+            }
+            if qa.quality:
+                entry["syncQuality"] = qa.quality.to_dict()
+            diffs = [entry]
             used_engine = res.engine
 
         meta = {

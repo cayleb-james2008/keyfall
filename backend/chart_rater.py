@@ -6,6 +6,7 @@ import math
 from collections import Counter
 from dataclasses import asdict, dataclass
 
+from .chart_gates import audit_mania_quality
 from .map_qa import validate_and_repair
 
 MIN_FULL_YIELD_MS = 25_000.0
@@ -30,6 +31,10 @@ class ChartRatingReport:
     baseYieldPerMin: float
     flags: list[str]
     issues: list[str]
+    beatErrMs: float = 0.0
+    flamCount: int = 0
+    maxConcurrentLns: int = 0
+    gatesPassed: bool = True
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -195,6 +200,14 @@ def rate_osu_chart(osu_text: str, duration_ms: int | None = None) -> ChartRating
     if interval_diversity < 0.25:
         flags.append("Monotonous uniform note spacing")
 
+    gate = audit_mania_quality(qa.osu_text, strict=True)
+    if gate.flam_count > 0:
+        flags.append(f"Micro-flams detected (<75ms): {gate.flam_count}")
+    if gate.beat_err_median_ms > 14.0:
+        flags.append(f"Off-beat grid drift: {gate.beat_err_median_ms:.1f}ms median")
+    if gate.max_concurrent_lns > 2:
+        flags.append(f"Too many concurrent LNs ({gate.max_concurrent_lns} > 2)")
+
     # Multiplicative anti-cheese integrity gate.
     integrity = (
         (0.22 + 0.78 * lane_entropy)
@@ -203,6 +216,10 @@ def rate_osu_chart(osu_text: str, duration_ms: int | None = None) -> ChartRating
         * (0.35 + 0.65 * interval_diversity)
         * max(0.08, 1.0 - jack_spam_ratio * 1.45)
     )
+    if gate.beat_err_median_ms > 14.0:
+        integrity *= 0.86
+    if gate.flam_count > 0:
+        integrity *= 0.88
     # Apply sharp ceiling when severe spam flags fire simultaneously.
     if jack_spam_ratio > 0.30 or (active_span_ms < 10_000 and chord_frac > 0.5):
         integrity = min(integrity, 0.22)
@@ -231,4 +248,8 @@ def rate_osu_chart(osu_text: str, duration_ms: int | None = None) -> ChartRating
         baseYieldPerMin=yield_per_min,
         flags=flags,
         issues=list(qa.issues),
+        beatErrMs=gate.beat_err_median_ms,
+        flamCount=gate.flam_count,
+        maxConcurrentLns=gate.max_concurrent_lns,
+        gatesPassed=gate.gates_passed,
     )

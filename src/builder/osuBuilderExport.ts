@@ -60,7 +60,7 @@ function normalizedEntropy(counts: Iterable<number>, maxBins: number): number {
   return clamp(ent / Math.log2(maxBins), 0, 1);
 }
 
-export function computeLocalRating(notes: readonly BuilderNote[], durationMs?: number): BuilderRating {
+export function computeLocalRating(notes: readonly BuilderNote[], durationMs?: number, bpm?: number, offsetMs = 0): BuilderRating {
   const objs = notes
     .map((n) => {
       const t = Math.max(0, Math.round(n.timeMs));
@@ -75,7 +75,7 @@ export function computeLocalRating(notes: readonly BuilderNote[], durationMs?: n
       valid: false, mode: 'mania', stars: 0, effectiveStars: 0, objectCount: objs.length, lnCount,
       durationMs: Math.round(durationMs || 0), laneEntropy: 0, intervalDiversity: 0, chordBalance: 0,
       coverageRatio: 0, jackSpamRatio: 1, integrityScore: 0.05, baseYieldPerMin: 0,
-      flags: ['Chart needs at least 4 valid notes.'], issues: [], source: 'local',
+      flags: ['Chart needs at least 4 valid notes.'], issues: [], beatErrMs: 0, flamCount: 0, maxConcurrentLns: 0, gatesPassed: false, source: 'local',
     };
   }
 
@@ -131,9 +131,30 @@ export function computeLocalRating(notes: readonly BuilderNote[], durationMs?: n
   if (maxGapMs > gapThreshold) flags.push('Large empty gap in chart middle');
   if (intervalDiversity < 0.25) flags.push('Monotonous uniform note spacing');
 
+  let flamCount = 0;
+  for (let i = 1; i < timesSorted.length; i++) if (timesSorted[i] - timesSorted[i - 1] < 75) flamCount += 1;
+  const lnSpans = objs.filter((o) => o.end > o.t);
+  let maxConcurrentLns = 0;
+  for (const s of lnSpans) {
+    const c = lnSpans.reduce((acc, o) => acc + (o.t <= s.t && s.t < o.end ? 1 : 0), 0);
+    if (c > maxConcurrentLns) maxConcurrentLns = c;
+  }
+  let beatErrMs = 0;
+  if (bpm && bpm > 0) {
+    const stepMs = 60_000 / clamp(bpm, 30, 400) / 4;
+    const errs = objs.map((o) => Math.abs((o.t - offsetMs) - Math.round((o.t - offsetMs) / stepMs) * stepMs)).sort((a, b) => a - b);
+    beatErrMs = round2(errs[Math.floor(errs.length * 0.5)] ?? 0);
+  }
+  if (flamCount > 0) flags.push(`Micro-flams detected (<75ms): ${flamCount}`);
+  if (beatErrMs > 12) flags.push(`Off-beat grid drift: ${beatErrMs.toFixed(1)}ms median`);
+  if (maxConcurrentLns > 2) flags.push(`Excessive concurrent LNs (${maxConcurrentLns} > 2)`);
+  const gatesPassed = flamCount === 0 && beatErrMs <= 12 && maxConcurrentLns <= 2;
+
   let integrity =
     (0.22 + 0.78 * laneEntropy) * (0.2 + 0.8 * chordBalance) * (0.25 + 0.75 * coverageRatio) *
     (0.35 + 0.65 * intervalDiversity) * Math.max(0.08, 1 - jackSpamRatio * 1.45);
+  if (beatErrMs > 14) integrity *= 0.86;
+  if (flamCount > 0) integrity *= 0.88;
   if (jackSpamRatio > 0.3 || (activeSpanMs < 10_000 && chordFrac > 0.5)) integrity = Math.min(integrity, 0.22);
   else if (quadFrac > 0.5) integrity = Math.min(integrity, 0.24);
   integrity = round3(clamp(integrity, 0.05, 1.0));
@@ -152,8 +173,33 @@ export function computeLocalRating(notes: readonly BuilderNote[], durationMs?: n
     valid: true, mode: 'mania', stars: rawStars, effectiveStars, objectCount: objs.length, lnCount,
     durationMs: totalDurMs, laneEntropy: round3(laneEntropy), intervalDiversity: round3(intervalDiversity),
     chordBalance: round3(chordBalance), coverageRatio: round3(coverageRatio), jackSpamRatio: round3(jackSpamRatio),
-    integrityScore: integrity, baseYieldPerMin, flags, issues: [], source: 'local',
+    integrityScore: integrity, baseYieldPerMin, flags, issues: [], beatErrMs, flamCount, maxConcurrentLns, gatesPassed, source: 'local',
   };
+}
+
+export function polishBuilderNotes(notes: readonly BuilderNote[], bpm: number, snapDivisor: SnapDivisor, offsetMs = 0): BuilderNote[] {
+  const safeSnap: SnapDivisor = snapDivisor >= 4 ? snapDivisor : 4;
+  const snapped = notes.map((n) => {
+    const t = snapTimeToGrid(n.timeMs, bpm, safeSnap, offsetMs);
+    const e = n.endTimeMs !== null && n.endTimeMs > n.timeMs ? snapTimeToGrid(n.endTimeMs, bpm, safeSnap, offsetMs) : null;
+    return { ...n, timeMs: t, endTimeMs: e !== null && e - t >= 220 ? e : null };
+  }).sort((a, b) => a.timeMs - b.timeMs || a.lane - b.lane);
+
+  const out: BuilderNote[] = [];
+  const laneFree = [-10_000, -10_000, -10_000, -10_000];
+  let activeEnds: number[] = [];
+  let lastAcceptedT = -10_000;
+  for (const n of snapped) {
+    if (n.timeMs > lastAcceptedT && n.timeMs - lastAcceptedT < 75) continue;
+    activeEnds = activeEnds.filter((e) => e > n.timeMs);
+    if (n.timeMs - laneFree[n.lane] < 140) continue;
+    const end = n.endTimeMs !== null && activeEnds.length < 2 ? n.endTimeMs : null;
+    if (end !== null) activeEnds.push(end);
+    laneFree[n.lane] = end ?? n.timeMs;
+    lastAcceptedT = n.timeMs;
+    out.push({ ...n, endTimeMs: end });
+  }
+  return out;
 }
 
 export function generateStarterPattern(bpm: number, durationMs: number): BuilderNote[] {

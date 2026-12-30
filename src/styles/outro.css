@@ -16,7 +16,7 @@
   overflow: hidden;
   cursor: pointer;
   user-select: none;
-  background: rgba(5, 5, 7, 0.86);
+  background: rgba(7, 8, 12, 0.95);
   opacity: 0;
   animation: kf-outro-in 260ms var(--ease-out) forwards;
 }
@@ -92,6 +92,19 @@
   max-width: min(760px, 92vw);
   animation: kf-outro-card-in 420ms var(--ease-out) both;
 }
+.kf-outro-card::before,
+.kf-outro-card::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  border-color: var(--outro-border);
+  border-style: solid;
+  opacity: 0.72;
+}
+.kf-outro-card::before { top: 4px; left: 4px; border-width: 1px 0 0 1px; }
+.kf-outro-card::after { bottom: 4px; right: 4px; border-width: 0 1px 1px 0; }
 
 .kf-outro-meta {
   display: inline-flex;

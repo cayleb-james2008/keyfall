@@ -91,6 +91,12 @@ def build_song_visuals(
 
 def _tier_profile(diff_name: str, stars: float) -> tuple[str, str, float, float]:
     low = diff_name.lower()
+    if "signature" in low or low.strip() == "4k":
+        if stars >= 3.2:
+            return "Apex", "crisp-click", 0.78, 14.0
+        if stars >= 2.2:
+            return "Groove", "mech-switch", 0.66, 7.0
+        return "Signature", "soft-thock", 0.58, 0.0
     if "expert" in low or stars >= 3.6:
         return "Expert", "crisp-click", 0.80, 18.0
     if "hard" in low or stars >= 2.4:

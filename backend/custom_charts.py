@@ -28,7 +28,7 @@ def save_custom_chart(
     duration_ms = int(meta.get("durationMs") or 0) or None
     clean_version = (version or "Custom 4K").strip()[:48] or "Custom 4K"
 
-    qa = validate_and_repair(osu_text, auto_repair=True)
+    qa = validate_and_repair(osu_text, auto_repair=True, enforce_gates=True, strict_gates=False)
     if not qa.valid or qa.object_count < 4:
         raise IngestError("Custom chart must contain at least 4 valid notes.")
 
@@ -58,6 +58,8 @@ def save_custom_chart(
         "custom": True,
         "verified": False,
     }
+    if qa.quality:
+        entry["syncQuality"] = qa.quality.to_dict()
     diffs = [d for d in meta.get("difficulties", []) if d.get("id") != diff_id]
     diffs.append(entry)
     meta["difficulties"] = diffs

@@ -78,7 +78,7 @@ export function resolveEraTrack(
   const diff = pickEraDifficulty(chosen, era);
   if (!diff) return null;
   const coverUrl = chosen.coverUrl || FALLBACK_ERA_COVERS[era] || FALLBACK_ERA_COVERS[1];
-  const needsPrefix = !diff.name.startsWith('4K') && !diff.name.startsWith('Std');
+  const needsPrefix = !/\b(4K|Std)\b/i.test(diff.name);
   const diffLabel = needsPrefix ? `${diff.mode === 'mania' ? '4K' : 'Std'} ${diff.name}` : diff.name;
   return {
     song: chosen,
