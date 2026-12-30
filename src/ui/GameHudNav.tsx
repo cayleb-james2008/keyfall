@@ -8,6 +8,7 @@ export interface GameHudNavProps {
   onChangeView: (view: StudioView) => void;
   onOpenSkinModal?: () => void;
   onOpenSettingsModal?: () => void;
+  onOpenCodex?: () => void;
   showLed?: boolean;
   ledStatic?: boolean;
   ledStyle?: CSSProperties;
@@ -24,6 +25,7 @@ export function GameHudNav({
   onChangeView,
   onOpenSkinModal,
   onOpenSettingsModal,
+  onOpenCodex,
   showLed = false,
   ledStatic = true,
   ledStyle,
@@ -64,6 +66,12 @@ export function GameHudNav({
             Circuit: Off
           </button>
         ) : null}
+        {onOpenCodex && (
+          <button type="button" className="kf-hud-chip kf-sovereign-chip" data-testid="nav-codex" onClick={onOpenCodex} title="Open the Sovereign Codex">
+            <img src="/mascot/sovereign-seal.webp" alt="" className="kf-sovereign-chip-seal" />
+            <span>Codex</span>
+          </button>
+        )}
         {onOpenSkinModal && (
           <button
             type="button"

@@ -12,9 +12,6 @@ import { formatStarRange, gradeColor } from './format';
 
 type WheelSort = 'default' | 'bpm' | 'stars' | 'title';
 
-const MODE_OPTIONS: ReadonlyArray<{ id: 'all' | GameMode; label: string }> = [
-  { id: 'all', label: 'All' }, { id: 'mania', label: '4K' }, { id: 'std', label: 'Std' },
-];
 const SORT_OPTIONS: ReadonlyArray<{ id: WheelSort; label: string }> = [
   { id: 'default', label: 'Default' }, { id: 'bpm', label: 'BPM' },
   { id: 'stars', label: 'Stars' }, { id: 'title', label: 'A–Z' },
@@ -58,6 +55,7 @@ interface SongSelectProps {
   onOpenAiModal: () => void;
   onOpenSkinModal: () => void;
   onOpenSettingsModal: () => void;
+  onOpenCodex?: () => void;
   onSongUpgraded?: (songId: string) => void;
 }
 
@@ -146,6 +144,7 @@ export function SongSelect(props: SongSelectProps) {
         onChangeView={props.onChangeView}
         onOpenSkinModal={props.onOpenSkinModal}
         onOpenSettingsModal={props.onOpenSettingsModal}
+        onOpenCodex={props.onOpenCodex}
         showLed
         ledStatic={reduceMotion || previewMuted || !selectedSong}
         ledStyle={ledStyle}
@@ -167,19 +166,12 @@ export function SongSelect(props: SongSelectProps) {
           onRateChange={props.onRateChange} onScrollSpeedChange={props.onScrollSpeedChange}
           onResetMods={props.onResetMods} onSeekPreview={props.onSeekPreview}
           onPlay={props.onPlay} onOpenSkinModal={props.onOpenSkinModal} onOpenAiModal={props.onOpenAiModal}
-          onSongUpgraded={props.onSongUpgraded}
+          onOpenCodex={props.onOpenCodex} onSongUpgraded={props.onSongUpgraded}
         />
 
         <section className="kf-wheel-panel" aria-label="Track wheel">
           <div className="kf-wheel-header">
             <div className="kf-wheel-filter-row">
-              <div className="kf-seg" role="group" aria-label="Mode filter">
-                {MODE_OPTIONS.map((m) => (
-                  <button key={m.id} type="button" className="kf-seg-item" aria-pressed={modeFilter === m.id} onClick={() => props.onModeFilter(m.id)}>
-                    {m.label}
-                  </button>
-                ))}
-              </div>
               <div className="kf-search">
                 <Search size={12} strokeWidth={1.7} className="kf-search-icon" aria-hidden="true" />
                 <input
@@ -263,7 +255,7 @@ export function SongSelect(props: SongSelectProps) {
                   <div className="kf-sleeve-stats tabular">
                     <span>{Math.round(song.bpm)} BPM</span>
                     <span className="kf-sleeve-star">
-                      {formatStarRange(song.difficulties)}
+                      {song.difficulties.length === 1 ? `${song.difficulties[0].starRating.toFixed(1)}★` : formatStarRange(song.difficulties)}
                       {best && <span className="kf-sleeve-grade" style={{ color: gradeColor(best) }}>{best}</span>}
                     </span>
                   </div>

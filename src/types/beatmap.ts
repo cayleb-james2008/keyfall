@@ -100,6 +100,10 @@ export interface DifficultySummary {
   mapSkin?: MapSkinSpec;
 }
 
+export interface EditChapter { index: number; title: string; creator: string; startMs: number; endMs: number; quote?: string; }
+export interface EditSubtitle { startMs: number; endMs: number; text: string; intensity: 'whisper' | 'speech' | 'climax'; }
+export interface EditCrescendo { startMs: number; peakMs: number; endMs: number; energy: number; }
+
 export interface SongSummary {
   id: string;
   title: string;
@@ -118,6 +122,11 @@ export interface SongSummary {
   videoSynced?: boolean;
   visuals?: SongVisualSpec;
   tags?: string[];
+  category?: 'song' | 'edit-mix';
+  themeTag?: string;
+  chapters?: EditChapter[];
+  subtitles?: EditSubtitle[];
+  crescendos?: EditCrescendo[];
   difficulties: DifficultySummary[];
 }
 

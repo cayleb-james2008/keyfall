@@ -1,0 +1,108 @@
+"""Unit tests for the 4-stem instrument-locked 4K Mania mapper."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+from backend.map_qa import validate_and_repair
+from backend.mapper_stems import generate_stem_4k_chart
+from backend.timing_analyzer import analyze_timing
+
+
+def _make_four_instrument_wav(path: Path, sr: int = 22050, duration_s: float = 8.0) -> Path:
+    rng = np.random.default_rng(42)
+    n = int(sr * duration_s)
+    sig = np.zeros(n, dtype=np.float32)
+
+    def add_burst(t_s: float, dur_s: float, wave_fn) -> None:
+        i0 = int(t_s * sr)
+        span = min(int(dur_s * sr), n - i0)
+        if span <= 0 or i0 < 0:
+            return
+        t = np.arange(span, dtype=np.float32) / sr
+        sig[i0 : i0 + span] += wave_fn(t, span).astype(np.float32)
+
+    # 80 Hz Kick bursts on beats 0.5, 1.5, 2.5, ...
+    for k in np.arange(0.5, duration_s - 0.3, 1.0):
+        add_burst(float(k), 0.14, lambda t, _s: 0.9 * np.sin(2 * np.pi * 80 * t) * np.exp(-t / 0.04))
+
+    # 800 Hz Snare noise cracks on offbeats 1.0, 2.0, 3.0, ...
+    for s in np.arange(1.0, duration_s - 0.3, 1.0):
+        def _snare(t, span):
+            noise = rng.standard_normal(span).astype(np.float32) * 0.25
+            tone = np.sin(2 * np.pi * 800 * t) * 0.65
+            return (tone + noise) * np.exp(-t / 0.03)
+        add_burst(float(s), 0.10, _snare)
+
+    # 6500 Hz Hi-Hat ticks at 0.25, 0.75, 1.25, ...
+    for h in np.arange(0.25, duration_s - 0.2, 0.5):
+        add_burst(float(h), 0.045, lambda t, _s: 0.7 * np.sin(2 * np.pi * 6500 * t) * np.exp(-t / 0.012))
+
+    # Sustained 440 Hz -> 660 Hz Lead melody notes (clear harmonic separation)
+    for m_idx, m in enumerate(np.arange(0.75, duration_s - 0.8, 1.5)):
+        freq = 440.0 if m_idx % 2 == 0 else 660.0
+        def _lead(t, span, f=freq):
+            env = np.ones(span, dtype=np.float32)
+            atk = max(1, int(0.02 * sr))
+            rel = max(1, int(0.05 * sr))
+            env[:atk] = np.linspace(0.0, 1.0, atk)
+            env[-rel:] = np.linspace(1.0, 0.0, rel)
+            return 0.55 * np.sin(2 * np.pi * f * t) * env
+        add_burst(float(m), 0.65, _lead)
+
+    peak = float(np.max(np.abs(sig))) or 1.0
+    sf.write(str(path), sig / peak * 0.9, sr, subtype="PCM_16")
+    return path
+
+
+def _parse_hit_objects(osu_text: str) -> list[tuple[int, int, int, int]]:
+    rows: list[tuple[int, int, int, int]] = []
+    in_ho = False
+    for line in osu_text.splitlines():
+        s = line.strip()
+        if s == "[HitObjects]":
+            in_ho = True
+            continue
+        if in_ho and s:
+            parts = s.split(",")
+            col = int(round(int(parts[0]) * 4 / 512.0 - 0.5))
+            t_ms = int(parts[2])
+            flags = int(parts[3])
+            hs = int(parts[4])
+            end_ms = int(parts[5].split(":", 1)[0]) if (flags & 128) else t_ms
+            rows.append((t_ms, col, end_ms, hs))
+    return rows
+
+
+def test_generate_stem_4k_chart_dsp_invariants(tmp_path: Path) -> None:
+    wav = _make_four_instrument_wav(tmp_path / "four_inst.wav")
+    timing = analyze_timing(wav)
+    res = generate_stem_4k_chart(wav, "Four Inst", "QA", timing, use_gpu=False)
+
+    assert res.engine == "Keyfall 4-Stem DSP"
+    assert "Version:Signature 4K" in res.osu_text
+    assert "OverallDifficulty:6" in res.osu_text
+    assert "HPDrainRate:4.5" in res.osu_text
+    assert "CircleSize:4" in res.osu_text
+    assert "Mode: 3" in res.osu_text
+
+    qa = validate_and_repair(res.osu_text, auto_repair=True)
+    assert qa.valid, f"QA failed: {qa.issues}"
+    assert qa.object_count >= 8
+
+    objs = _parse_hit_objects(res.osu_text)
+    cols = {c for _, c, _, _ in objs}
+    hs_flags = {hs for _, _, _, hs in objs}
+    assert cols == {0, 1, 2, 3}, f"Expected all 4 lanes, got {cols}"
+    assert {4, 8, 0, 2}.issubset(hs_flags), f"Expected hitSound flags {{4,8,0,2}}, got {hs_flags}"
+
+    by_time: dict[int, list[int]] = {}
+    last_end = [-10_000] * 4
+    for t_ms, col, end_ms, _hs in sorted(objs, key=lambda r: (r[0], r[1])):
+        by_time.setdefault(t_ms, []).append(col)
+        assert t_ms - last_end[col] >= 145, f"Tight same-lane gap in col {col}: {t_ms - last_end[col]}ms"
+        last_end[col] = end_ms if end_ms > t_ms else t_ms
+    assert max(len(v) for v in by_time.values()) <= 2

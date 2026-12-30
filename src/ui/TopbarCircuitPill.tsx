@@ -3,10 +3,11 @@ import { useCircuitStore } from '../incremental/circuitStore';
 import { formatPulse } from '../incremental/economyMath';
 import type { OfflineCatchupReport } from '../incremental/types';
 
-export type StudioView = 'play' | 'circuit' | 'builder';
+export type StudioView = 'play' | 'edits' | 'circuit' | 'builder';
 
 const STUDIO_TABS: ReadonlyArray<{ id: StudioView; label: string }> = [
   { id: 'play', label: 'PLAY' },
+  { id: 'edits', label: 'EDITS' },
   { id: 'circuit', label: 'CIRCUIT' },
   { id: 'builder', label: 'BUILDER' },
 ];

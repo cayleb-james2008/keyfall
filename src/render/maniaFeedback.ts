@@ -65,30 +65,16 @@ export class ManiaFeedback {
   public readonly container = new Container();
   private readonly spriteLayer = new Container();
   private readonly milestoneGfx = new Graphics();
-
-  private readonly diamondFlashTex: Texture;
-  private readonly orbFlashTex: Texture;
-  private readonly diamondHoldTex: Texture;
-  private readonly orbHoldTex: Texture;
-  private readonly holdCoreTex: Texture;
-
-  private readonly flashSprites: Sprite[] = [];
-  private readonly holdSprites: Sprite[] = [];
-  private readonly holdCoreSprites: Sprite[] = [];
-  private readonly missLeftSprites: Sprite[] = [];
-  private readonly missRightSprites: Sprite[] = [];
-  private readonly missBandSprites: Sprite[] = [];
-
-  private readonly receptorPop = new Float32Array(4);
-  private readonly receptorFlash = new Float32Array(4);
-  private readonly receptorColor = new Uint32Array(4);
+  private readonly diamondFlashTex: Texture; private readonly orbFlashTex: Texture;
+  private readonly diamondHoldTex: Texture; private readonly orbHoldTex: Texture; private readonly holdCoreTex: Texture;
+  private readonly flashSprites: Sprite[] = []; private readonly holdSprites: Sprite[] = []; private readonly holdCoreSprites: Sprite[] = [];
+  private readonly missLeftSprites: Sprite[] = []; private readonly missRightSprites: Sprite[] = []; private readonly missBandSprites: Sprite[] = [];
+  private readonly receptorPop = new Float32Array(4); private readonly receptorRecoil = new Float32Array(4);
+  private readonly receptorFlash = new Float32Array(4); private readonly receptorColor = new Uint32Array(4);
   private readonly missFlash = new Float32Array(4);
-
-  private milestoneTimer = 0;
-  private milestoneColor = KF_CYAN;
-  private lastMilestone = 0;
-  private reduceMotion = false;
-  private milestoneDirty = false;
+  private stageKickY = 0; private stageShakeX = 0; private shakeTimer = 0; private shakeDir = 1; private hitsSinceUpdate = 0;
+  private milestoneTimer = 0; private milestoneColor = KF_CYAN; private lastMilestone = 0;
+  private reduceMotion = false; private milestoneDirty = false;
 
   constructor() {
     this.container.eventMode = 'none';
@@ -130,7 +116,11 @@ export class ManiaFeedback {
     this.reduceMotion = value;
     if (value) {
       this.receptorPop.fill(0);
+      this.receptorRecoil.fill(0);
       this.missFlash.fill(0);
+      this.stageKickY = 0;
+      this.stageShakeX = 0;
+      this.shakeTimer = 0;
       this.milestoneTimer = 0;
     }
   }
@@ -139,7 +129,14 @@ export class ManiaFeedback {
     const idx = clamp(Math.round(lane), 0, 3);
     if (judgment === 'MISS') {
       this.missFlash[idx] = this.reduceMotion ? 0.45 : 1.0;
+      if (!this.reduceMotion) { this.shakeTimer = 0.16; this.shakeDir = idx < 2 ? -1 : 1; }
       return;
+    }
+    this.hitsSinceUpdate += 1;
+    if (!this.reduceMotion && !isHoldTail) {
+      this.receptorRecoil[idx] = judgment === 'MAX' ? 5.2 : judgment === '300' ? 4.0 : 2.6;
+      if (idx === 0) this.stageKickY = Math.max(this.stageKickY, judgment === 'MAX' ? 3.2 : 2.2);
+      if (this.hitsSinceUpdate >= 2) this.stageKickY = Math.max(this.stageKickY, 3.6);
     }
     if (judgment === 'MAX') {
       this.receptorPop[idx] = isHoldTail ? 0.85 : 1.0;
@@ -156,9 +153,10 @@ export class ManiaFeedback {
     }
   }
 
-  getReceptorPop(lane: number): number {
-    return this.reduceMotion ? 0 : this.receptorPop[lane] ?? 0;
-  }
+  getReceptorPop(lane: number): number { return this.reduceMotion ? 0 : this.receptorPop[lane] ?? 0; }
+  getReceptorRecoilY(lane: number): number { return this.reduceMotion ? 0 : this.receptorRecoil[lane] ?? 0; }
+  getStageOffsetX(): number { return this.reduceMotion ? 0 : this.stageShakeX; }
+  getStageOffsetY(): number { return this.reduceMotion ? 0 : this.stageKickY; }
 
   checkComboMilestone(combo: number, accentColor: number): boolean {
     if (combo === 0 || combo < this.lastMilestone) {
@@ -178,6 +176,16 @@ export class ManiaFeedback {
 
   update(f: ManiaFeedbackFrame): void {
     const dt = clamp(f.dtSeconds, 0, 0.05);
+    this.hitsSinceUpdate = 0;
+    const decay15 = Math.max(0, 1 - dt * 15);
+    this.stageKickY *= decay15;
+    if (this.stageKickY < 0.04) this.stageKickY = 0;
+    if (this.shakeTimer > 0 && !this.reduceMotion) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      this.stageShakeX = Math.sin(this.shakeTimer * 78) * (this.shakeTimer / 0.16) * 3.8 * this.shakeDir;
+    } else {
+      this.stageShakeX = 0;
+    }
     const { stageX, laneW, height, receptorY, recH, comboY, heldLanes, laneColors, songTimeMs, shape } = f;
     const isDiamond = shape === 'diamond';
     const flashTex = isDiamond ? this.diamondFlashTex : this.orbFlashTex;
@@ -186,6 +194,8 @@ export class ManiaFeedback {
 
     for (let i = 0; i < 4; i++) {
       this.receptorPop[i] = Math.max(0, this.receptorPop[i] - dt * 8.2);
+      this.receptorRecoil[i] *= decay15;
+      if (this.receptorRecoil[i] < 0.05) this.receptorRecoil[i] = 0;
       this.receptorFlash[i] = Math.max(0, this.receptorFlash[i] - dt * 6.4);
       this.missFlash[i] = Math.max(0, this.missFlash[i] - dt * 4.6);
 

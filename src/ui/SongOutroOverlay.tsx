@@ -221,6 +221,7 @@ export function SongOutroOverlay({
       {coverUrl && <div className="kf-outro-cover" style={{ backgroundImage: `url(${coverUrl})` }} aria-hidden="true" />}
       <div className="kf-outro-vignette" aria-hidden="true" />
       <canvas ref={canvasRef} className="kf-outro-canvas" aria-hidden="true" />
+      <div className="kf-sovereign-watermark" aria-hidden="true"><img src="/mascot/sovereign-seal.webp" alt="" /></div>
       <div className="kf-outro-card">
         <div className="kf-outro-meta">
           <span>{result.mode === 'mania' ? '4K' : 'Std'}</span><span className="kf-outro-dot">·</span>

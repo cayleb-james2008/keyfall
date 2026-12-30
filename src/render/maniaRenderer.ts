@@ -1,8 +1,9 @@
-import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
+import { BitmapText, Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import type { SongVisualSpec, TimingPoint } from '../types/beatmap';
 import type { JudgmentType } from '../types/replay';
 import type { StageLayoutStyle, VisualMode } from '../types/skin';
 import { BeatBarlines } from './beatBarlines';
+import { ensureKeyfallBitmapFonts, KF_FONT_HUD_MONO } from './bitmapFonts';
 import { clamp, FONT_MONO, hexToNumber, KF_CYAN } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
 import { KeyOverlay } from './keyOverlay';
@@ -20,31 +21,21 @@ import { StageBackdrop } from './stageBackdrop';
 import { computeLaneCenterX, computeStageWidth, drawStaticHighwayLayout, getReceptorYRatio } from './stageLayouts';
 
 export type { ManiaRenderFrame, ManiaRenderOptions } from './maniaStageDraw';
+const INST_LABELS = ['KICK', 'SNARE', 'LEAD', 'HAT'] as const;
 
 export class ManiaRenderer {
   public readonly root = new Container();
-  private readonly backdrop: StageBackdrop;
-  private readonly stageGfx = new Graphics();
-  private readonly beamLayer = new Container();
-  private readonly receptorLayer = new Container();
-  private readonly noteLayer = new Container();
-  private readonly noteMask = new Graphics();
-  private readonly coverGfx = new Graphics();
-  private readonly feedback = new ManiaFeedback();
-  private readonly liveFx = new LiveIncrementalFx();
-  private readonly rivalHighway: RivalHighway | null;
-  private readonly keyOverlay: KeyOverlay;
-  private readonly hud: ManiaHud;
-  private readonly particles = new ParticleSystem();
-  private readonly errorBar = new HitErrorBar();
+  private readonly backdrop: StageBackdrop; private readonly stageGfx = new Graphics();
+  private readonly beamLayer = new Container(); private readonly receptorLayer = new Container();
+  private readonly noteLayer = new Container(); private readonly noteMask = new Graphics();
+  private readonly coverGfx = new Graphics(); private readonly feedback = new ManiaFeedback();
+  private readonly liveFx = new LiveIncrementalFx(); private readonly rivalHighway: RivalHighway | null;
+  private readonly keyOverlay: KeyOverlay; private readonly hud: ManiaHud;
+  private readonly particles = new ParticleSystem(); private readonly errorBar = new HitErrorBar();
   private readonly barlines = new BeatBarlines();
-  private readonly beamSprites: Sprite[] = [];
-  private readonly beamAlpha = new Float32Array(4);
-  private readonly receptors: Sprite[] = [];
-  private readonly keyHintTexts: Text[] = [];
-  private readonly noteSpritePool: Sprite[] = [];
-  private readonly lnBodyPool: Sprite[] = [];
-  private readonly lnCapPool: Sprite[] = [];
+  private readonly beamSprites: Sprite[] = []; private readonly beamAlpha = new Float32Array(4);
+  private readonly receptors: Sprite[] = []; private readonly keyHintTexts: Text[] = []; private readonly instrumentTexts: BitmapText[] = [];
+  private readonly noteSpritePool: Sprite[] = []; private readonly lnBodyPool: Sprite[] = []; private readonly lnCapPool: Sprite[] = [];
   private readonly heldLanes: [boolean, boolean, boolean, boolean] = [false, false, false, false];
   private readonly laneColors: [number, number, number, number] = [KF_CYAN, KF_CYAN, KF_CYAN, KF_CYAN];
   private textures: SkinTexturePack;
@@ -83,13 +74,17 @@ export class ManiaRenderer {
       this.stageGfx, this.barlines.container, this.beamLayer, this.receptorLayer, this.noteLayer, this.noteMask, this.coverGfx,
       this.feedback.container, this.particles.container, this.liveFx.container, this.hud.container, this.errorBar.container, this.keyOverlay.container,
     );
+    ensureKeyfallBitmapFonts();
     const hintStyle = new TextStyle({ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '600', fill: '#F4F2ED' });
     for (let i = 0; i < 4; i++) {
       const beam = new Sprite(this.textures.keyBeam); beam.anchor.set(0.5, 1); beam.alpha = 0;
       this.beamSprites.push(beam); this.beamLayer.addChild(beam);
       const rec = new Sprite(this.textures.receptor); rec.anchor.set(0.5);
       const hint = new Text({ text: this.opts.keyLabels[i], style: hintStyle }); hint.anchor.set(0.5);
-      this.receptors.push(rec); this.keyHintTexts.push(hint); this.receptorLayer.addChild(rec, hint);
+      const inst = new BitmapText({ text: INST_LABELS[i], style: { fontFamily: KF_FONT_HUD_MONO, fontSize: 9, letterSpacing: 1.1 } });
+      inst.anchor.set(0.5); inst.tint = 0xb9b6b0;
+      this.receptors.push(rec); this.keyHintTexts.push(hint); this.instrumentTexts.push(inst);
+      this.receptorLayer.addChild(rec, hint, inst);
     }
     this.resize(this.width, this.height);
   }
@@ -103,6 +98,7 @@ export class ManiaRenderer {
     const idx = clamp(Math.round(lane), 0, 3) as 0 | 1 | 2 | 3;
     const laneCol = hexToNumber(this.opts.skin.colors.lanes[idx], KF_CYAN);
     this.feedback.triggerHit(idx, judgment, laneCol, isHoldTail);
+    if (judgment === 'MAX' && !this.opts.reduceMotion) this.beamAlpha[idx] = Math.min(0.92, Math.max(this.beamAlpha[idx], 0.85));
     if (!this.opts.reduceMotion) emitManiaHitParticles(this.particles, computeLaneCenterX(idx, this.stageX, this.laneW, this.layoutStyle), this.receptorY, this.laneW, laneCol, judgment, isHoldTail, isGold, this.opts.skin.shape === 'diamond' ? 'diamond' : 'orb');
   }
   public triggerPulsePop(lane: number, text: string, isGold = false): void {
@@ -150,9 +146,7 @@ export class ManiaRenderer {
       this.liveFx.setReduceMotion(partial.reduceMotion); this.hud.setReduceMotion(partial.reduceMotion);
       this.backdrop.setReduceMotion(partial.reduceMotion);
     }
-    this.stageDirty = true;
-    this.coverDirty = true;
-    this.resize(this.width, this.height);
+    this.stageDirty = true; this.coverDirty = true; this.resize(this.width, this.height);
   }
 
   resize(width: number, height: number): void {
@@ -180,6 +174,7 @@ export class ManiaRenderer {
       this.receptors[i].position.set(cx, this.receptorY);
       this.fitReceptor(this.receptors[i], this.prevPressed[i]);
       this.keyHintTexts[i].position.set(cx, this.receptorY);
+      this.instrumentTexts[i].position.set(cx, this.receptorY + 17);
       const beam = this.beamSprites[i];
       beam.position.set(cx, this.receptorY); beam.width = this.laneW - 2; beam.height = beamH;
       beam.scale.y = this.opts.upscroll ? -Math.abs(beam.scale.y) : Math.abs(beam.scale.y);
@@ -233,6 +228,7 @@ export class ManiaRenderer {
     this.barlines.draw(snapshot.songTimeMs, scrollPosFn, nowPos, pxPerMs, this.stageX, this.stageW, this.receptorY, this.clipMinY, this.clipMaxY, this.opts.upscroll);
 
     const hintAlpha = clamp(1 - Math.max(0, snapshot.songTimeMs - 1500) / 1000, 0, 0.85);
+    const instAlpha = snapshot.songTimeMs > 3200 ? 0 : clamp(1 - Math.max(0, snapshot.songTimeMs - 2000) / 1200, 0, 0.72);
     const maxBeamAlpha = clamp(0.24 + this.opts.skin.glowIntensity * 0.42, 0.24, 0.68);
     for (let i = 0; i < 4; i++) {
       const pressed = snapshot.lanePressed[i];
@@ -240,17 +236,19 @@ export class ManiaRenderer {
       const laneCol = hexToNumber(this.opts.skin.colors.lanes[i], KF_CYAN);
       this.laneColors[i] = laneCol;
       if (pressed) {
-        this.beamAlpha[i] = maxBeamAlpha;
+        this.beamAlpha[i] = Math.max(maxBeamAlpha, this.beamAlpha[i] - dtSeconds * 4.2);
         if (!this.prevPressed[i]) this.particles.spawnRing(cx, this.receptorY, laneCol, this.laneW * 0.2, 0.18, this.opts.skin.shape === 'diamond' ? 'diamond' : 'orb');
       } else {
         this.beamAlpha[i] = this.opts.reduceMotion ? 0 : Math.max(0, this.beamAlpha[i] - dtSeconds * 6.5);
       }
       this.beamSprites[i].tint = laneCol; this.beamSprites[i].alpha = this.beamAlpha[i]; this.prevPressed[i] = pressed;
-      const rec = this.receptors[i];
+      const rec = this.receptors[i], recoilY = this.feedback.getReceptorRecoilY(i);
+      rec.y = this.receptorY + recoilY; this.keyHintTexts[i].y = this.receptorY + recoilY; this.instrumentTexts[i].y = this.receptorY + 17 + recoilY;
       rec.texture = this.textures.customReceptor ?? (pressed ? this.textures.receptorActive : this.textures.receptor);
       rec.tint = this.textures.customReceptor && pressed ? laneCol : 0xffffff;
       this.fitReceptor(rec, pressed, this.feedback.getReceptorPop(i));
       this.keyHintTexts[i].alpha = snapshot.songTimeMs > 2600 ? 0 : hintAlpha;
+      this.instrumentTexts[i].alpha = instAlpha;
     }
     this.keyOverlay.update(snapshot.lanePressed, snapshot.lanePressCounts, snapshot.kps, this.opts.skin.colors.lanes, borderColor, dtSeconds);
 
@@ -277,6 +275,9 @@ export class ManiaRenderer {
       this.coverDirty = false;
       drawManiaLaneCover(this.coverGfx, this.stageX, this.stageW, this.height, this.opts.laneCoverPct, this.opts.upscroll);
     }
+    const sx = this.feedback.getStageOffsetX(), sy = this.feedback.getStageOffsetY();
+    this.stageGfx.position.set(sx, sy); this.barlines.container.position.set(sx, sy); this.beamLayer.position.set(sx, sy);
+    this.receptorLayer.position.set(sx, sy); this.noteLayer.position.set(sx, sy); this.feedback.container.position.set(sx, sy);
     this.hud.update(snapshot, dtSeconds);
     this.errorBar.update(snapshot.recentErrors, snapshot.songTimeMs, snapshot.meanErrorMs);
     this.particles.update(dtSeconds);

@@ -9,31 +9,11 @@ interface PackSpec {
 }
 
 const PACK_SPECS: Record<HitsoundPackId, PackSpec> = {
-  'soft-thock': {
-    baseFreq: 196, endFreq: 62, decaySec: 0.042, oscType: 'triangle',
-    clickGain: 0.28, clickFreq: 2100, clickQ: 1.8, clickDecaySec: 0.011,
-    noiseGain: 0.16, noiseHighpass: 1700,
-  },
-  'crisp-click': {
-    baseFreq: 290, endFreq: 95, decaySec: 0.022, oscType: 'triangle',
-    clickGain: 0.42, clickFreq: 3900, clickQ: 2.2, clickDecaySec: 0.009,
-    noiseGain: 0.22, noiseHighpass: 4100,
-  },
-  'mech-switch': {
-    baseFreq: 245, endFreq: 82, decaySec: 0.032, oscType: 'triangle',
-    clickGain: 0.36, clickFreq: 2850, clickQ: 2.0, clickDecaySec: 0.012,
-    noiseGain: 0.26, noiseHighpass: 2600,
-  },
-  'arcade-synth': {
-    baseFreq: 260, endFreq: 78, decaySec: 0.036, oscType: 'sine',
-    clickGain: 0.32, clickFreq: 4600, clickQ: 2.6, clickDecaySec: 0.014,
-    noiseGain: 0.14, noiseHighpass: 5200,
-  },
-  'taiko-wood': {
-    baseFreq: 320, endFreq: 98, decaySec: 0.048, oscType: 'triangle',
-    clickGain: 0.34, clickFreq: 1650, clickQ: 3.1, clickDecaySec: 0.011,
-    noiseGain: 0.18, noiseHighpass: 1950,
-  },
+  'soft-thock': { baseFreq: 196, endFreq: 62, decaySec: 0.042, oscType: 'triangle', clickGain: 0.28, clickFreq: 2100, clickQ: 1.8, clickDecaySec: 0.011, noiseGain: 0.16, noiseHighpass: 1700 },
+  'crisp-click': { baseFreq: 290, endFreq: 95, decaySec: 0.022, oscType: 'triangle', clickGain: 0.42, clickFreq: 3900, clickQ: 2.2, clickDecaySec: 0.009, noiseGain: 0.22, noiseHighpass: 4100 },
+  'mech-switch': { baseFreq: 245, endFreq: 82, decaySec: 0.032, oscType: 'triangle', clickGain: 0.36, clickFreq: 2850, clickQ: 2.0, clickDecaySec: 0.012, noiseGain: 0.26, noiseHighpass: 2600 },
+  'arcade-synth': { baseFreq: 260, endFreq: 78, decaySec: 0.036, oscType: 'sine', clickGain: 0.32, clickFreq: 4600, clickQ: 2.6, clickDecaySec: 0.014, noiseGain: 0.14, noiseHighpass: 5200 },
+  'taiko-wood': { baseFreq: 320, endFreq: 98, decaySec: 0.048, oscType: 'triangle', clickGain: 0.34, clickFreq: 1650, clickQ: 3.1, clickDecaySec: 0.011, noiseGain: 0.18, noiseHighpass: 1950 },
 };
 
 /**
@@ -90,20 +70,28 @@ export class HitsoundEngine {
   private getOutput(ctx: AudioContext): AudioNode { return this.masterBus ?? ctx.destination; }
   private jitter(): number { return 1 + (Math.random() * 2 - 1) * 0.014; }
 
-  playHit(flags?: Partial<HitSoundFlags>, packOverride?: HitsoundPackId): void {
+  playHit(flags?: Partial<HitSoundFlags>, packOverride?: HitsoundPackId, lane?: number, judgment?: string): void {
     if (this.volume <= 0.001) return;
     const ctx = this.ensureContext(); if (!ctx) return;
     const spec = PACK_SPECS[packOverride ?? this.pack], now = ctx.currentTime;
-    const g = this.volume * 0.42, v = this.jitter();
-    this.playTone(ctx, now, spec.baseFreq * v, spec.endFreq * v, spec.decaySec, g, spec.oscType);
+    const vel = judgment === 'MAX' ? 1.05 : judgment === '300' ? 0.94 : judgment === '200' ? 0.8 : judgment === '100' ? 0.68 : judgment === '50' ? 0.6 : 1;
+    const g = this.volume * 0.42 * vel, v = this.jitter();
+    const isKick = lane === 0 || Boolean(flags?.finish);
+    const isSnare = lane === 1 || Boolean(flags?.clap);
+    const isHat = lane === 3 || Boolean(flags?.whistle);
+    const baseF = isKick ? spec.baseFreq * 0.72 : spec.baseFreq;
+    const endF = isKick ? spec.endFreq * 0.6 : spec.endFreq;
+    const decay = isKick ? spec.decaySec * 1.35 : isHat ? spec.decaySec * 0.78 : spec.decaySec;
+    this.playTone(ctx, now, baseF * v, endF * v, decay, isHat ? g * 0.72 : g, spec.oscType);
     if (this.shortNoise && spec.clickGain > 0) {
       this.playNoise(ctx, this.shortNoise, now, 'bandpass', spec.clickFreq * v, g * spec.clickGain, spec.clickDecaySec, spec.clickQ);
     }
     if (this.shortNoise && spec.noiseGain > 0) {
       this.playNoise(ctx, this.shortNoise, now, 'highpass', spec.noiseHighpass * v, g * spec.noiseGain, spec.decaySec * 0.72, 0.8);
     }
-    if (flags?.finish) this.playTone(ctx, now, 112 * v, 44, 0.11, g * 0.42, 'sine');
-    if (flags?.clap && this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'bandpass', 2250, g * 0.28, 0.044, 1.4);
+    if (isKick) this.playTone(ctx, now, 112 * v, 42, 0.115, g * (flags?.finish ? 0.46 : 0.3), 'sine');
+    if (isSnare && this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'bandpass', 2350, g * (flags?.clap ? 0.36 : 0.28), 0.044, 1.6);
+    if (isHat && this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'highpass', 6200 * v, g * 0.32, 0.018, 0.8);
   }
 
   /** Key-neutral Gold Note: dry rim punch + dual high-air metallic shimmer noise (zero pitched chord). */

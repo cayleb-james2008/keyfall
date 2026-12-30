@@ -1,6 +1,6 @@
-import type { ModFlags, ParsedBeatmap, SongSummary } from '../types/beatmap';
+import type { HitSoundFlags, ModFlags, ParsedBeatmap, SongSummary } from '../types/beatmap';
 import type { GameResult, GameSnapshot, JudgmentType } from '../types/replay';
-import type { SkinConfig, VisualMode } from '../types/skin';
+import type { HitsoundPackId, SkinConfig, VisualMode } from '../types/skin';
 import type { AudioEngine } from '../audio/audioEngine';
 import type { ManiaRenderer } from '../render/maniaRenderer';
 import type { StdRenderOptions, StdRenderer } from '../render/stdRenderer';
@@ -97,7 +97,7 @@ export interface GameplayControllerOptions {
 }
 
 export interface HitsoundExt {
-  warmup?: () => void; playHit: () => void; playLnRelease?: () => void;
+  warmup?: () => void; playHit: (flags?: Partial<HitSoundFlags>, packOverride?: HitsoundPackId, lane?: number, judgment?: JudgmentType) => void; playLnRelease?: () => void;
   playSliderTick?: () => void; playSpinnerBonus?: () => void; playCountdownTick?: (final?: boolean) => void;
   playMilestone?: () => void; playComboBreak: (comboLost?: number) => void;
   playGoldNote?: () => void; playShieldBreak?: () => void; playRivalBreak?: () => void;

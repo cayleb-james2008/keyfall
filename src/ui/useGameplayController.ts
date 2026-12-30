@@ -143,7 +143,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
         maniaRenderer = createManiaRenderer({
           skin: opts.skin, keyLabels: optsRef.current.keybinds.map(keyCodeToLabel) as [string, string, string, string],
           upscroll: opts.upscroll, scrollSpeed: opts.scrollSpeed, laneCoverPct: opts.laneCoverPct,
-          bgDim: opts.bgDimPct / 100, reduceMotion: opts.reduceMotion, coverUrl: session.song.coverUrl,
+          bgDim: session.song.category === 'edit-mix' ? Math.min(opts.bgDimPct / 100, 0.36) : opts.bgDimPct / 100, reduceMotion: opts.reduceMotion, coverUrl: session.song.coverUrl,
           timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
           duelMode: Boolean(optsRef.current.rivalBoss), rivalName: optsRef.current.rivalBoss?.name, visuals: session.song.visuals,
         });
@@ -153,7 +153,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
         app.stage.addChild(maniaRenderer.root);
       } else if (stdEngine) {
         stdRenderer = createStdRenderer({
-          skin: opts.skin, bgDim: opts.bgDimPct / 100, reduceMotion: opts.reduceMotion,
+          skin: opts.skin, bgDim: session.song.category === 'edit-mix' ? Math.min(opts.bgDimPct / 100, 0.36) : opts.bgDimPct / 100, reduceMotion: opts.reduceMotion,
           ar: session.beatmap.ar, cs: session.beatmap.cs, coverUrl: session.song.coverUrl,
           timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
           stdKeyLabels: optsRef.current.stdKeybinds.map(keyCodeToLabel) as [string, string],

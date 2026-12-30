@@ -5,7 +5,7 @@ import type { GradeType } from '../types/replay';
 import { getExportOszUrl, subscribeJobEvents, upgradeSongToNeural } from '../api/client';
 import { NpsSparkline } from './NpsSparkline';
 import { SongVideoButton } from './SongVideoButton';
-import { formatCount, formatMapperLabel, formatStars, formatTime, gradeColor, scrollSpeedToMs } from './format';
+import { formatCount, formatIntensityTier, formatMapperLabel, formatStars, formatTime, gradeColor, scrollSpeedToMs } from './format';
 
 const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: string }> = [
   { key: 'doubleTime', code: 'DT', name: 'Double Time (1.50×)' },
@@ -27,7 +27,7 @@ interface SongDetailStageProps {
   onRateChange: (rate: number) => void; onScrollSpeedChange: (speed: number) => void;
   onResetMods: () => void; onSeekPreview: (timeMs: number) => void;
   onPlay: (auto?: boolean) => void; onOpenSkinModal?: () => void; onOpenAiModal?: () => void;
-  onSongUpgraded?: (songId: string) => void;
+  onOpenCodex?: () => void; onSongUpgraded?: (songId: string) => void;
 }
 
 export function SongDetailStage(props: SongDetailStageProps) {
@@ -73,8 +73,11 @@ export function SongDetailStage(props: SongDetailStageProps) {
 
   const durationMs = diff.lengthMs || song.lengthMs || 120000;
   const canExport = song.source !== 'starter';
-  const isNeuralMapped = song.difficulties.some((d) => (d.engine ?? '').toLowerCase().includes('mapperator'));
+  const isStemMapped = song.difficulties.some((d) => /stem|hdemucs/i.test(d.engine ?? ''));
+  const isNeuralMapped = isStemMapped || song.difficulties.some((d) => /mapperator/i.test(d.engine ?? ''));
   const canUpgrade = canExport && !isNeuralMapped;
+  const diffIsStem = (diff.engine ?? '').toLowerCase().includes('stem');
+  const tier = formatIntensityTier(diff.starRating);
   const activeUpgrade = upgrade && upgrade.songId === song.id ? upgrade : null;
   const activeModCodes = DRAWER_MODS.filter((m) => Boolean(mods[m.key])).map((m) => m.code);
   const customRate = Math.abs(mods.rate - 1) > 0.005;
@@ -124,13 +127,11 @@ export function SongDetailStage(props: SongDetailStageProps) {
 
         <div className="kf-hero-copy">
           <div className="kf-track-kicker">
-            <span className={diff.mode === 'mania' ? 'kf-badge kf-badge--accent' : 'kf-badge kf-badge--cyan'}>
-              {diff.mode === 'mania' ? '4K Mania' : 'osu! Standard'}
-            </span>
-            <span className="tabular">{formatStars(diff.starRating)}</span>
-            {bestGrade && (
-              <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>Best {bestGrade}</span>
+            <span className={`kf-badge kf-badge--${tier.tone} tabular`}>{tier.label} · {formatStars(diff.starRating)}</span>
+            {diffIsStem && (
+              <span className="kf-badge" style={{ fontSize: 9, letterSpacing: '0.06em' }}>4-STEM · KICK · SNARE · LEAD · HAT</span>
             )}
+            {bestGrade && <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>Best {bestGrade}</span>}
             <SongVideoButton song={song} onUpdated={props.onSongUpgraded} />
           </div>
 
@@ -157,21 +158,23 @@ export function SongDetailStage(props: SongDetailStageProps) {
               </>
             )}
           </div>
+          {props.onOpenCodex && (
+            <button type="button" className="kf-sovereign-whisper" onClick={props.onOpenCodex}>
+              <img src="/mascot/sovereign-seal.webp" alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />
+              <span>Inscribed by the Veiled Sovereign · Codex</span>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="kf-diff-row" role="group" aria-label="Difficulties">
-        {song.difficulties.map((d) => {
-          const needsPrefix = !d.name.startsWith('4K') && !d.name.startsWith('Std');
-          const label = needsPrefix ? `${d.mode === 'mania' ? '4K' : 'Std'} ${d.name}` : d.name;
-          return (
-            <button key={d.id} type="button" className="kf-diff-btn" aria-pressed={diff.id === d.id} onClick={() => props.onSelectDiff(d.id)}>
-              <span>{label}</span>
-              <span className="kf-diff-star tabular">{formatStars(d.starRating)}</span>
-            </button>
-          );
-        })}
-      </div>
+      {song.difficulties.length > 1 && (
+        <div className="kf-diff-row" role="group" aria-label="Difficulties">
+          {song.difficulties.map((d) => {
+            const label = d.name.startsWith('4K') || d.name.startsWith('Std') ? d.name : `${d.mode === 'mania' ? '4K' : 'Std'} ${d.name}`;
+            return <button key={d.id} type="button" className="kf-diff-btn" aria-pressed={diff.id === d.id} onClick={() => props.onSelectDiff(d.id)}><span>{label}</span><span className="kf-diff-star tabular">{formatStars(d.starRating)}</span></button>;
+          })}
+        </div>
+      )}
 
       <NpsSparkline
         bins={stats?.bins ?? []} peakNps={stats?.peakNps ?? diff.peakNps ?? 0}

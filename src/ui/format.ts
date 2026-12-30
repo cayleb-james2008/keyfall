@@ -48,9 +48,17 @@ export function formatCount(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
+export function formatIntensityTier(stars: number): { label: string; tone: 'cyan' | 'ok' | 'warn' | 'accent' } {
+  if (stars < 2.1) return { label: 'CHILL', tone: 'cyan' };
+  if (stars < 2.9) return { label: 'GROOVE', tone: 'ok' };
+  if (stars < 3.7) return { label: 'INTENSE', tone: 'warn' };
+  return { label: 'BLITZ', tone: 'accent' };
+}
+
 export function formatMapperLabel(source: SourceKind, engine?: string): string {
   if (engine) {
     const lower = engine.toLowerCase();
+    if (lower.includes('stem') || lower.includes('hdemucs')) return '4-Stem HDemucs';
     if (lower.includes('mapperator')) return 'Mapperatorinator';
     if (lower.includes('beatsync')) return 'BeatSync v2';
     return engine;

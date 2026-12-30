@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import type { ParsedBeatmap, StdObject, Vec2 } from '../types/beatmap';
+import type { ManiaNote, ParsedBeatmap, StdObject, Vec2 } from '../types/beatmap';
 import type { HitEvent, JudgmentType } from '../types/replay';
 import type { SkinConfig } from '../types/skin';
 import type { ManiaEngine } from '../core/maniaEngine';
@@ -57,6 +57,7 @@ export function createGameplayCallbacks(args: {
   const shieldMax = shieldLeft, rivalMaxHp = args.rivalBoss ? Math.max(1, Math.round(args.rivalBoss.maxHp)) : 0;
   let rivalHp = rivalMaxHp, rivalBroken = false, siphonAcc = 0, siphonPopCd = 0;
   const sliderHeadHitIds = new Set<number>();
+  const maniaNoteById = new Map<number, ManiaNote>(args.beatmap.maniaNotes.map((n) => [n.id, n]));
   const stdObjById = new Map<number, StdObject>(args.beatmap.stdObjects.map((o) => [o.id, o]));
   const palette = args.skin.colors.comboPalette;
   const colorFor = (idx: number) => palette[idx % palette.length] ?? args.skin.colors.accent;
@@ -93,7 +94,9 @@ export function createGameplayCallbacks(args: {
         const fMult = feverRemSec > 0 ? Math.max(1, mods.feverMultCap) : 1;
         const gained = Math.max(1, Math.round(Math.max(1, mods.pulsePerHit) * (isGold ? 5 : 1) * fMult));
         liveRunPulse += gained; args.onLivePulse?.(gained);
-        if (isGold) hs.playGoldNote?.(); else if (ev.isHoldTail && hs.playLnRelease) hs.playLnRelease(); else hs.playHit();
+        if (isGold) hs.playGoldNote?.();
+        else if (ev.isHoldTail && hs.playLnRelease) hs.playLnRelease();
+        else hs.playHit(mania ? maniaNoteById.get(ev.noteId)?.hitSound : obj?.hitSound, undefined, mania ? ev.lane : undefined, ev.judgment);
         if (MILESTONE_COMBOS.has(liveCombo)) hs.playMilestone?.();
         const pop = isGold ? `GOLD +${formatPulse(gained)}` : `+${formatPulse(gained)}`;
         if (mania) mania.triggerPulsePop?.(ev.lane, pop, isGold); else if (stdR && pos) stdR.triggerPulsePop?.(pos.x, pos.y, pop, isGold);
@@ -124,7 +127,7 @@ export function createGameplayCallbacks(args: {
     },
     onObjectHit: (obj: StdObject, judgment: JudgmentType) => {
       if (obj.kind !== 'slider' || judgment === 'MISS' || sliderHeadHitIds.has(obj.id)) return;
-      sliderHeadHitIds.add(obj.id); args.getHs().playHit();
+      sliderHeadHitIds.add(obj.id); args.getHs().playHit(obj.hitSound, undefined, undefined, judgment);
       const std = args.getStdEngine(); if (std) sr()?.triggerCircleExpand?.(obj.x, obj.y, colorFor(obj.comboIndex), std.radiusPx);
     },
     onSliderTick: (pos: Vec2) => {

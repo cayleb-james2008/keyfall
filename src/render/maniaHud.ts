@@ -16,23 +16,32 @@ import { makeCanvas } from './proceduralPainters';
 
 const COMBO_MILESTONES = new Set([50, 100, 200, 300, 500, 1000]);
 const JUDGMENTS: readonly JudgmentType[] = ['MAX', '300', '200', '100', '50', 'MISS'];
+const TINT_IVORY = 0xfaf7f0, TINT_CYAN_WHITE = 0xcff7fa, TINT_PLATINUM_GOLD = 0xf6e3b4;
+
+function lerpHex(a: number, b: number, t: number): number {
+  const k = clamp(t, 0, 1);
+  const r = Math.round(((a >> 16) & 0xff) + (((b >> 16) & 0xff) - ((a >> 16) & 0xff)) * k);
+  const g = Math.round(((a >> 8) & 0xff) + (((b >> 8) & 0xff) - ((a >> 8) & 0xff)) * k);
+  const bl = Math.round((a & 0xff) + ((b & 0xff) - (a & 0xff)) * k);
+  return (r << 16) | (g << 8) | bl;
+}
+
+function comboWarmthTint(combo: number, base: number): number {
+  if (combo >= 100) return TINT_PLATINUM_GOLD;
+  if (combo >= 50) return lerpHex(TINT_CYAN_WHITE, TINT_PLATINUM_GOLD, (combo - 50) / 50);
+  if (combo >= 25) return lerpHex(TINT_IVORY, TINT_CYAN_WHITE, (combo - 25) / 25);
+  return lerpHex(base, TINT_IVORY, combo / 25);
+}
 
 function bakeJudgmentTexture(text: string, colorNum: number): Texture {
-  const scale = 2;
-  const w = 260;
-  const h = 44;
+  const scale = 2, w = 260, h = 44;
   const [c, ctx] = makeCanvas(w * scale, h * scale);
-  ctx.scale(scale, scale);
-  ctx.font = `700 23px ${FONT_DISPLAY}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 4.5;
-  ctx.strokeStyle = '#050507';
+  ctx.scale(scale, scale); ctx.font = `700 23px ${FONT_DISPLAY}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 4.5; ctx.strokeStyle = '#050507';
   const spaced = text.split('').join('\u200A');
   ctx.strokeText(spaced, w / 2, h / 2);
-  ctx.fillStyle = `#${colorNum.toString(16).padStart(6, '0')}`;
-  ctx.fillText(spaced, w / 2, h / 2);
+  ctx.fillStyle = `#${colorNum.toString(16).padStart(6, '0')}`; ctx.fillText(spaced, w / 2, h / 2);
   return Texture.from(c);
 }
 
@@ -43,18 +52,9 @@ export class ManiaHud {
   private readonly judgeSprite: Sprite;
   private readonly timingChip: BitmapText;
   private readonly judgeTextures: Record<JudgmentType, Texture>;
-  private baseComboTint: number;
-  private lastJudgeStamp = -1;
-  private lastJudgment: JudgmentType | null = null;
-  private lastCombo = 0;
-  private lastRenderedCombo = -1;
-  private lastMilestone = 0;
-  private lastMilestoneShown = false;
-  private lastTimingStr = '';
-  private judgePopTimer = 0;
-  private comboPopTimer = 0;
-  private milestoneTimer = 0;
-  private reduceMotion = false;
+  private baseComboTint: number; private lastJudgeStamp = -1; private lastJudgment: JudgmentType | null = null;
+  private lastCombo = 0; private lastRenderedCombo = -1; private lastMilestone = 0; private lastMilestoneShown = false;
+  private lastTimingStr = ''; private judgePopTimer = 0; private comboPopTimer = 0; private milestoneTimer = 0; private reduceMotion = false;
 
   constructor(comboColor: string) {
     ensureKeyfallBitmapFonts();
@@ -177,15 +177,16 @@ export class ManiaHud {
         this.comboText.text = String(snapshot.combo);
       }
       const isMilestoning = this.milestoneTimer > 0;
-      this.comboText.tint = isMilestoning ? KF_CYAN : this.baseComboTint;
+      this.comboText.tint = isMilestoning ? KF_CYAN : comboWarmthTint(snapshot.combo, this.baseComboTint);
       if (isMilestoning !== this.lastMilestoneShown) {
         this.lastMilestoneShown = isMilestoning;
         this.comboCaption.text = isMilestoning ? 'MILESTONE' : 'COMBO';
         this.comboCaption.tint = isMilestoning ? KF_CYAN : 0x9a9893;
       }
-      const popAmp = isMilestoning ? 0.22 : 0.11;
+      const popAmp = isMilestoning ? 0.28 : 0.2;
       const popSpan = isMilestoning ? 0.28 : 0.14;
-      const pop = this.reduceMotion ? 1 : 1 + (this.comboPopTimer / popSpan) * popAmp;
+      const pt = clamp(this.comboPopTimer / popSpan, 0, 1);
+      const pop = this.reduceMotion ? 1 : 1 + pt * pt * popAmp;
       this.comboText.scale.set(pop);
     }
   }
