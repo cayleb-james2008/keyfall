@@ -5,8 +5,8 @@ Open-source, free-to-play 4K Mania & `osu!` Standard rhythm game with a hex **Ci
 ## Features
 
 - **4K Mania & `osu!` Standard**: Play 4K vertical scrolling (`D F J K` default, OD-scaled timing windows, LN head/hold/tail judging, SV timeline, DT/NC/HT/HR/EZ/HD/NF/Mirror/Random/Auto) and 512×384 Standard (circles, Bézier/arc/linear sliders, ticks, spinners, `W`/`E` + mouse/tablet, Relax & Auto).
-- **Hex Circuit & Live Mutations**: Spend **Pulse** earned on every note hit across 12 interlocking hex upgrades — unlocking **Gold Surge Notes** (5× Pulse), **Fever Mode**, **Chain Arc** lightning, **Combo Shield**, **Hold Siphon**, and permanent Ascension Cores.
-- **Phantom Decks & Rival Showdowns**: Slot cleared or verified custom charts onto up to 5 animated miniature 4K **Phantom Decks** for passive Pulse/s, then break Rivals (**KIRA**, **VEX**, **SORA**, **ZERO**) in live boss showdowns to unlock Eras and animated cutscenes.
+- **1v1 Split-Stage Rival Duels & Circuit Toggle**: Spend **Pulse** earned on every note hit across 12 interlocking hex upgrades — unlocking **Gold Surge Notes** (key-neutral percussive shimmer), **Fever Mode**, **Chain Arc** lightning, **Combo Shield**, and **Hold Siphon**. Battle Rivals (**KIRA**, **VEX**, **SORA**, **ZERO**) in live 1v1 Split-Stage duels with a right-side Rival 4K highway, Tug-of-War Clash Bar, and 2× Clash Windows. Toggle **Circuit Mode** off anytime in Settings (or via the top-right `Circuit: Off` chip) to play Keyfall as a pure rhythm game + AI mapper with zero incremental UI while preserving your save.
+- **Per-Song Visuals & Per-Map Custom Skins**: AI mapping and `.osz` import automatically extract an OKLCH palette from each track's real album cover to generate audio-reactive stage visuals and contrast-locked per-difficulty custom skins (toggleable between **Auto Per Map** and **Global Skin** in Settings).
 - **4K Chart Builder**: Author custom beatmaps with beat-snapped lanes, live `rosu-pp-py` star & anti-cheese integrity scoring, and a **≥90% Clear-to-Activate** play-verification gate before slotting on Phantom Decks.
 - **12 Built-In Skins + 5 Art Packs**: Includes 12 curated presets plus 5 bespoke Nano Banana sprite art packs (`sakura-ink`, `cyber-glass`, `obsidian-gold`, `kitsune-ember`, `prism-quartz` — see [public/skins/ASSETS.md](public/skins/ASSETS.md)), instant reference-image Skin Forge extraction, and `.osk` import.
 - **AI Map Studio**: Paste a YouTube or SoundCloud link, upload audio, or import `.osz` archives. Supports neural `Mapperatorinator` generation and the fast **BeatSync v2** DSP mapper with SSE progress.
@@ -22,7 +22,7 @@ chmod +x play
 
 Flags: `./play --no-open` (skip opening browser) · `./play --check` (verify paths & exit).
 Default ports: Backend API `http://127.0.0.1:18740` · Frontend UI `http://127.0.0.1:18741`.
-Ships with original CC0 starter songs in `public/starter-songs/` so Keyfall plays offline without the Python backend.
+Keyfall loads your mapped song library directly from the local backend (`AI Map Studio` for YouTube/SoundCloud links and audio uploads, plus `.osz` import) — no synthetic stock tracks are bundled.
 
 ## Controls
 

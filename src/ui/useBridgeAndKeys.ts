@@ -61,12 +61,14 @@ export function applySettingsPatch(
     setScrollSpeed: (v: number) => void; setUpscroll: (v: boolean) => void;
     setLaneCoverPct: (v: number) => void; setBgDimPct: (v: number) => void;
     setAudioOffsetMs: (v: number) => void; setReduceMotion: (v: boolean) => void;
+    setCircuitEnabled?: (v: boolean) => void; setUseMapSkins?: (v: boolean) => void;
     setVolumes: (p: { masterVolume: number; musicVolume: number; hitsoundVolume: number }) => void;
   },
   patch: Partial<{
     keybinds: [string, string, string, string]; stdKeybinds: [string, string];
     scrollSpeed: number; downscroll: boolean; laneCoverPct: number; bgDimPct: number;
     audioOffsetMs: number; masterVolume: number; musicVolume: number; hitsoundVolume: number; reduceMotion: boolean;
+    circuitEnabled: boolean; useMapSkins: boolean;
   }>
 ) {
   if (patch.keybinds) patch.keybinds.forEach((k, i) => store.setKeybind(i as 0 | 1 | 2 | 3, k));
@@ -77,6 +79,8 @@ export function applySettingsPatch(
   if (patch.bgDimPct !== undefined) store.setBgDimPct(patch.bgDimPct);
   if (patch.audioOffsetMs !== undefined) store.setAudioOffsetMs(patch.audioOffsetMs);
   if (patch.reduceMotion !== undefined) store.setReduceMotion(patch.reduceMotion);
+  if (patch.circuitEnabled !== undefined) store.setCircuitEnabled?.(patch.circuitEnabled);
+  if (patch.useMapSkins !== undefined) store.setUseMapSkins?.(patch.useMapSkins);
   if (patch.masterVolume !== undefined || patch.musicVolume !== undefined || patch.hitsoundVolume !== undefined) {
     store.setVolumes({
       masterVolume: patch.masterVolume ?? store.masterVolume,

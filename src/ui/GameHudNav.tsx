@@ -14,6 +14,8 @@ export interface GameHudNavProps {
   ledTitle?: string;
   previewMuted?: boolean;
   onTogglePreviewMute?: () => void;
+  circuitEnabled?: boolean;
+  onToggleCircuit?: () => void;
   compact?: boolean;
 }
 
@@ -28,6 +30,8 @@ export function GameHudNav({
   ledTitle,
   previewMuted,
   onTogglePreviewMute,
+  circuitEnabled = true,
+  onToggleCircuit,
   compact = false,
 }: GameHudNavProps) {
   return (
@@ -40,14 +44,26 @@ export function GameHudNav({
           ledStyle={ledStyle}
           ledTitle={ledTitle}
         />
-        <StudioNavTabs activeView={activeView} onChangeView={onChangeView} />
+        <StudioNavTabs activeView={activeView} onChangeView={onChangeView} circuitEnabled={circuitEnabled} />
       </div>
 
       <div className="kf-hud-nav-cluster kf-hud-nav-cluster--right">
-        <TopbarCircuitPill
-          active={activeView === 'circuit'}
-          onOpenCircuit={() => onChangeView('circuit')}
-        />
+        {circuitEnabled ? (
+          <TopbarCircuitPill
+            active={activeView === 'circuit'}
+            onOpenCircuit={() => onChangeView('circuit')}
+          />
+        ) : onToggleCircuit ? (
+          <button
+            type="button"
+            className="kf-hud-chip"
+            data-testid="hud-circuit-toggle"
+            onClick={onToggleCircuit}
+            title="Enable Circuit incremental mode & Rival Duels"
+          >
+            Circuit: Off
+          </button>
+        ) : null}
         {onOpenSkinModal && (
           <button
             type="button"

@@ -16,31 +16,16 @@ const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: stri
   { key: 'easy', code: 'EZ', name: 'Easy' },
 ];
 
-interface UpgradeStatus {
-  songId: string;
-  status: 'running' | 'done' | 'error';
-  progress: number;
-  message: string;
-}
+interface UpgradeStatus { songId: string; status: 'running' | 'done' | 'error'; progress: number; message: string; }
 
 interface SongDetailStageProps {
-  song: SongSummary | null;
-  diff: DifficultySummary | null;
-  mods: ModFlags;
-  scrollSpeed: number;
-  activeSkinName: string;
-  stats: DifficultyStats | null;
-  bestGrade?: GradeType;
-  previewTimeMs: number;
-  reduceMotion: boolean;
-  onSelectDiff: (diffId: string) => void;
-  onToggleMod: (mod: keyof ModFlags) => void;
-  onRateChange: (rate: number) => void;
-  onScrollSpeedChange: (speed: number) => void;
-  onResetMods: () => void;
-  onSeekPreview: (timeMs: number) => void;
-  onPlay: (auto?: boolean) => void;
-  onOpenSkinModal?: () => void;
+  song: SongSummary | null; diff: DifficultySummary | null; mods: ModFlags; scrollSpeed: number;
+  activeSkinName: string; stats: DifficultyStats | null; bestGrade?: GradeType; useMapSkins?: boolean;
+  previewTimeMs: number; reduceMotion: boolean;
+  onSelectDiff: (diffId: string) => void; onToggleMod: (mod: keyof ModFlags) => void;
+  onRateChange: (rate: number) => void; onScrollSpeedChange: (speed: number) => void;
+  onResetMods: () => void; onSeekPreview: (timeMs: number) => void;
+  onPlay: (auto?: boolean) => void; onOpenSkinModal?: () => void; onOpenAiModal?: () => void;
   onSongUpgraded?: (songId: string) => void;
 }
 
@@ -70,9 +55,16 @@ export function SongDetailStage(props: SongDetailStageProps) {
     return (
       <section className="kf-hero-stage" aria-label="Selected track stage">
         <div className="kf-hero-copy">
-          <span className="kf-track-kicker">Rhythm Instrument Studio</span>
+          <span className="kf-track-kicker">Library</span>
           <h1 className="kf-track-title">Keyfall</h1>
-          <p className="kf-track-artist">Select a track from the wheel to inspect and play.</p>
+          <p className="kf-track-artist">No tracks loaded yet. Map a SoundCloud or YouTube link to start playing.</p>
+          {props.onOpenAiModal && (
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="kf-btn-primary kf-play-btn" onClick={props.onOpenAiModal}>
+                <Sparkles size={14} aria-hidden="true" /> AI Map Your First Track
+              </button>
+            </div>
+          )}
         </div>
       </section>
     );
@@ -122,7 +114,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
       <div className="kf-hero-head">
         <div className="kf-cover-frame">
           <img
-            src={song.coverUrl || '/starter-songs/neon-horizon/cover.jpg'}
+            src={song.coverUrl || '/covers/overpass.jpg'}
             alt={`${song.title} album artwork`}
             className="kf-cover-img"
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0.12'; }}
@@ -153,6 +145,15 @@ export function SongDetailStage(props: SongDetailStageProps) {
             <span>{modeStat}</span>
             <span className="kf-meta-sep" aria-hidden="true">·</span>
             <span>{formatMapperLabel(song.source, diff.engine)}</span>
+            {props.useMapSkins !== false && diff.mapSkin && (
+              <>
+                <span className="kf-meta-sep" aria-hidden="true">·</span>
+                <span className="kf-badge" data-testid="map-skin-badge" style={{ gap: 5, textTransform: 'none', letterSpacing: '0.02em' }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: diff.mapSkin.colors.lanes[0], display: 'inline-block' }} aria-hidden="true" />
+                  <span>{diff.mapSkin.name}</span>
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>

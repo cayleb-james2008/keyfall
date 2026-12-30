@@ -1,11 +1,13 @@
 import type { Graphics, Sprite } from 'pixi.js';
-import type { ManiaNote, TimingPoint } from '../types/beatmap';
+import type { ManiaNote, SongVisualSpec, TimingPoint } from '../types/beatmap';
 import type { GameSnapshot, JudgmentType } from '../types/replay';
 import type { SkinConfig } from '../types/skin';
 import { clamp, hexToNumber, JUDGMENT_COLORS, KF_CYAN, KF_HIGHWAY, KF_INK, KF_VERMILION } from './colorUtils';
 import { KF_GOLD } from './liveIncrementalFx';
 import type { ParticleSystem } from './particleSystem';
 import type { SkinTexturePack } from './skinTextures';
+
+import type { DuelRenderState } from './rivalHighway';
 
 export interface ManiaRenderOptions {
   skin: SkinConfig;
@@ -18,6 +20,9 @@ export interface ManiaRenderOptions {
   coverUrl?: string;
   timingPoints?: readonly TimingPoint[];
   bpm?: number;
+  duelMode?: boolean;
+  rivalName?: string;
+  visuals?: SongVisualSpec;
 }
 
 export interface ManiaRenderFrame {
@@ -26,6 +31,7 @@ export interface ManiaRenderFrame {
   heldNoteIds?: ReadonlySet<number>;
   goldNoteIds?: ReadonlySet<number>;
   feverIntensity?: number;
+  duelState?: DuelRenderState | null;
   snapshot: GameSnapshot;
   scrollPosFn: (timeMs: number) => number;
   dtSeconds: number;
@@ -191,9 +197,14 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
 
 export function emitManiaHitParticles(
   particles: ParticleSystem, cx: number, receptorY: number, laneW: number,
-  laneCol: number, judgment: JudgmentType, isHoldTail: boolean,
+  laneCol: number, judgment: JudgmentType, isHoldTail: boolean, isGold = false,
 ): void {
   if (judgment === 'MISS') return;
+  if (isGold) {
+    particles.spawnDualRing(cx, receptorY, KF_GOLD, laneW * 0.36);
+    particles.spawnBurst(cx, receptorY, KF_GOLD, 16, 1.24, true);
+    return;
+  }
   if (judgment === 'MAX') {
     particles.spawnDualRing(cx, receptorY, KF_CYAN, laneW * (isHoldTail ? 0.27 : 0.31));
     particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 11 : 14, isHoldTail ? 0.96 : 1.12, true);

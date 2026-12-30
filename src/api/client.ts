@@ -1,4 +1,4 @@
-import type { GameMode, SongSummary } from '../types/beatmap';
+import type { GameMode, MapSkinSpec, SongSummary, SongVisualSpec } from '../types/beatmap';
 import type { SkinConfig } from '../types/skin';
 
 export interface BackendHealth {
@@ -56,25 +56,15 @@ export async function checkHealth(): Promise<BackendHealth> {
   }
 }
 
-export async function loadStarterSongs(): Promise<SongSummary[]> {
-  try {
-    const raw = await fetchJson<{ songs?: SongSummary[] } | SongSummary[]>('/starter-songs/manifest.json');
-    const list = Array.isArray(raw) ? raw : Array.isArray(raw.songs) ? raw.songs : [];
-    return list.map(normalizeSong);
-  } catch { return []; }
-}
-
 export async function loadLibrary(): Promise<{ songs: SongSummary[]; backendOnline: boolean }> {
-  const starters = await loadStarterSongs();
   try {
     const raw = await fetchJson<{ songs?: SongSummary[] } | SongSummary[]>(`${API_BASE}/library`, {
       signal: AbortSignal.timeout(3500),
     });
     const remote = (Array.isArray(raw) ? raw : Array.isArray(raw.songs) ? raw.songs : []).map(normalizeSong);
-    const seen = new Set(remote.map((s) => s.id));
-    return { songs: [...remote, ...starters.filter((s) => !seen.has(s.id))], backendOnline: true };
+    return { songs: remote, backendOnline: true };
   } catch {
-    return { songs: starters, backendOnline: false };
+    return { songs: [], backendOnline: false };
   }
 }
 
@@ -112,6 +102,7 @@ function normalizeSong(s: SongSummary): SongSummary {
       peakNps: Number(dr.peakNps ?? dr.peak_nps ?? 0),
       osuUrl: String(dr.osuUrl ?? dr.osu_url ?? dr.beatmapUrl ?? dr.beatmap_url ?? `${API_BASE}/library/${s.id}/beatmap/${dr.id}`),
       engine: dr.engine ? String(dr.engine) : undefined,
+      mapSkin: dr.mapSkin as MapSkinSpec | undefined,
     };
   });
   return {
@@ -119,6 +110,7 @@ function normalizeSong(s: SongSummary): SongSummary {
     source: (raw.source as SongSummary['source']) ?? 'starter',
     sourceUrl: (raw.sourceUrl ?? raw.source_url) as string | undefined,
     bpm: Number(raw.bpm ?? 120), lengthMs: length, previewTimeMs: preview, audioUrl, coverUrl,
+    visuals: raw.visuals as SongVisualSpec | undefined,
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : undefined,
     difficulties: diffs,
   };

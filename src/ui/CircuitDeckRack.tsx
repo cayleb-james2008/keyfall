@@ -5,7 +5,7 @@ import { computeChartPassiveHzPerSec, computeMaxDeckSlots, formatPulse } from '.
 import type { ChartRecord } from '../incremental/types';
 
 const TOTAL_SLOTS = 5;
-const FALLBACK_COVER = '/starter-songs/neon-horizon/cover.jpg';
+const FALLBACK_COVER = '/covers/overpass.jpg';
 const LANE_PHASES = [
   { delay: 0, kind: 'bone' },
   { delay: -0.55, kind: 'cyan' },

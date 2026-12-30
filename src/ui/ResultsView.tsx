@@ -13,6 +13,9 @@ export interface CircuitRewardSummary {
   customVerified: boolean;
   rivalBroken?: boolean;
   rivalName?: string;
+  duelPlayed?: boolean;
+  duelWon?: boolean;
+  duelKo?: boolean;
   canSlot: boolean;
   alreadySlotted?: boolean;
   onSlotDeck?: () => void;
@@ -65,7 +68,19 @@ export function ResultsView({
                 {result.passed ? 'Cleared' : 'Failed'}
               </span>
               {result.mods.auto && <span className="kf-badge kf-badge--warn">Auto</span>}
-              {rewardSummary?.rivalBroken && (
+              {rewardSummary?.duelPlayed && (
+                <span
+                  className={rewardSummary.duelWon ? 'kf-badge kf-badge--ok' : 'kf-badge kf-badge--accent'}
+                  data-testid="results-duel-outcome"
+                >
+                  {rewardSummary.duelKo
+                    ? `DUEL KO · ${rewardSummary.rivalName ?? 'RIVAL'} BROKEN`
+                    : rewardSummary.duelWon
+                    ? `DUEL WON · ${rewardSummary.rivalName ?? 'RIVAL'} DEFEATED`
+                    : `DUEL LOST · REMATCH ${rewardSummary.rivalName ?? 'RIVAL'}`}
+                </span>
+              )}
+              {!rewardSummary?.duelPlayed && rewardSummary?.rivalBroken && (
                 <span className="kf-badge kf-badge--accent" data-testid="results-rival-broken">
                   RIVAL BROKEN{rewardSummary.rivalName ? ` · ${rewardSummary.rivalName}` : ''}
                 </span>

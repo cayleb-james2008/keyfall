@@ -34,6 +34,9 @@ interface SongSelectProps {
   previewTimeMs: number;
   stats: DifficultyStats | null;
   bestGrades: Record<string, GradeType>;
+  useMapSkins?: boolean;
+  circuitEnabled?: boolean;
+  onToggleCircuit?: () => void;
   previewData: PreviewBeatmapData | null;
   reduceMotion: boolean;
   modalsOpen: boolean;
@@ -128,7 +131,7 @@ export function SongSelect(props: SongSelectProps) {
   const activeSort = SORT_OPTIONS[sortIdx] ?? SORT_OPTIONS[0];
   const activeBpm = selectedDiff?.bpm || selectedSong?.bpm || 120;
   const ledStyle = { '--bpm-period': `${(60 / Math.max(40, Math.min(260, activeBpm))).toFixed(3)}s` } as CSSProperties;
-  const bgCover = selectedSong?.coverUrl || '/starter-songs/neon-horizon/cover.jpg';
+  const bgCover = selectedSong?.coverUrl || '/covers/overpass.jpg';
 
   return (
     <div className="kf-select-shell">
@@ -149,6 +152,8 @@ export function SongSelect(props: SongSelectProps) {
         ledTitle={health.online ? `${Math.round(activeBpm)} BPM · Local AI ready` : `${Math.round(activeBpm)} BPM · Starter library`}
         previewMuted={previewMuted}
         onTogglePreviewMute={props.onTogglePreviewMute}
+        circuitEnabled={props.circuitEnabled}
+        onToggleCircuit={props.onToggleCircuit}
       />
 
       <main className="kf-select-main">
@@ -156,11 +161,12 @@ export function SongSelect(props: SongSelectProps) {
           song={selectedSong} diff={selectedDiff} mods={mods} scrollSpeed={scrollSpeed}
           activeSkinName={activeSkinName} stats={stats}
           bestGrade={selectedSong ? bestGrades[selectedSong.id] : undefined}
+          useMapSkins={props.useMapSkins}
           previewTimeMs={previewTimeMs} reduceMotion={reduceMotion}
           onSelectDiff={props.onSelectDiff} onToggleMod={props.onToggleMod}
           onRateChange={props.onRateChange} onScrollSpeedChange={props.onScrollSpeedChange}
           onResetMods={props.onResetMods} onSeekPreview={props.onSeekPreview}
-          onPlay={props.onPlay} onOpenSkinModal={props.onOpenSkinModal}
+          onPlay={props.onPlay} onOpenSkinModal={props.onOpenSkinModal} onOpenAiModal={props.onOpenAiModal}
           onSongUpgraded={props.onSongUpgraded}
         />
 
@@ -227,7 +233,7 @@ export function SongSelect(props: SongSelectProps) {
               const dotClass = isSc ? 'kf-dot kf-dot--accent' : isCustom ? 'kf-dot kf-dot--cyan' : 'kf-dot';
               const isSlotted = props.slottedSongIds.has(song.id);
               const hasCustomChart = props.customSongIds.has(song.id) || song.difficulties.some((d) => d.engine === 'Custom Builder' || d.id.startsWith('custom-'));
-              const cover = song.coverUrl || '/starter-songs/neon-horizon/cover.jpg';
+              const cover = song.coverUrl || '/covers/overpass.jpg';
               return (
                 <button
                   key={song.id}

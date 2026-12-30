@@ -37,7 +37,7 @@ function pickRivalTrack(songs: SongSummary[], selectedSong: SongSummary | null, 
   return diff ? { songId: candidate.id, diffId: diff.id } : null;
 }
 
-export function useCircuitLoop() {
+export function useCircuitLoop(enabled = true) {
   const [activeCutsceneEra, setActiveCutsceneEra] = useState<EraNumber | null>(null);
   const [rivalBossEra, setRivalBossEra] = useState<EraNumber | null>(null);
   const [rivalCoverUrl, setRivalCoverUrl] = useState<string | null>(null);
@@ -51,6 +51,7 @@ export function useCircuitLoop() {
   const unverifiedCustomCharts = useCircuitStore((s) => s.unverifiedCustomCharts);
 
   useEffect(() => {
+    if (!enabled) return;
     let lastTs = performance.now();
     const id = window.setInterval(() => {
       const now = performance.now();
@@ -59,12 +60,13 @@ export function useCircuitLoop() {
       if (dtSec > 0) useCircuitStore.getState().tick(dtSec);
     }, 100);
     return () => window.clearInterval(id);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     const st = useCircuitStore.getState();
     if (!st.lastOfflineReport) st.applyOfflineCatchup(Date.now());
-  }, []);
+  }, [enabled]);
 
   const openCutscene = useCallback((era: EraNumber) => setActiveCutsceneEra(era), []);
   const closeCutscene = useCallback(() => {
@@ -123,6 +125,7 @@ export function useCircuitLoop() {
     (
       result: GameResult, song: SongSummary, diff: DifficultySummary | null,
       isCustom: boolean, customMeta?: CustomPlayMeta | null, liveRunPulse = 0,
+      duelOutcome?: { won: boolean; ko: boolean } | null,
     ): CircuitRewardSummary => {
       const st = useCircuitStore.getState();
       const isFullCombo = !result.failed && (result.judgments.MISS ?? 0) === 0 && result.hitEvents.length > 0;
@@ -134,9 +137,18 @@ export function useCircuitLoop() {
         integrityScore: customMeta?.rating.integrityScore ?? 1.0,
         accuracy: result.accuracy, isFullCombo, isCustom, failed: result.failed, isAuto: result.mods.auto,
       });
-      const brokenEra = rivalBrokenEraRef.current;
-      const queuedCutscene = pendingCutsceneEraRef.current;
-      rivalBrokenEraRef.current = null; pendingCutsceneEraRef.current = null; setRivalBossEra(null);
+      const activeEra = rivalBossEra;
+      let brokenEra = rivalBrokenEraRef.current;
+      let queuedCutscene = pendingCutsceneEraRef.current;
+      const duelPlayed = Boolean(activeEra && duelOutcome);
+      const duelWon = Boolean(duelOutcome?.won || brokenEra !== null);
+      const duelKo = Boolean(duelOutcome?.ko || brokenEra !== null);
+      if (duelPlayed && duelWon && !brokenEra && activeEra) {
+        st.defeatRival(activeEra);
+        brokenEra = activeEra;
+        queuedCutscene = activeEra;
+      }
+      rivalBrokenEraRef.current = null; pendingCutsceneEraRef.current = null; setRivalBossEra(null); setRivalCoverUrl(null);
       if (queuedCutscene) setActiveCutsceneEra(queuedCutscene);
 
       const safeLive = result.mods.auto ? 0 : Math.max(0, liveRunPulse);
@@ -145,12 +157,14 @@ export function useCircuitLoop() {
       return {
         pulseEarned: formatPulse(totalPulse), livePulse: formatPulse(safeLive), hzEarned: formatPulse(reward.hzEarned),
         shardsEarned: reward.shardsEarned, overdriveAfter: reward.overdriveAfter, customVerified: reward.customVerified,
-        rivalBroken: brokenEra !== null, rivalName: brokenEra ? getEraDefinition(brokenEra).rival : undefined,
+        rivalBroken: brokenEra !== null,
+        rivalName: (brokenEra ?? activeEra) ? getEraDefinition((brokenEra ?? activeEra) as EraNumber).rival : undefined,
+        duelPlayed, duelWon, duelKo,
         canSlot: reward.canSlot, alreadySlotted,
         onSlotDeck: reward.canSlot ? () => { useCircuitStore.getState().slotChartAuto(reward.chartKey); } : undefined,
       };
     },
-    [],
+    [rivalBossEra],
   );
 
   const prepareCustomSession = useCallback(

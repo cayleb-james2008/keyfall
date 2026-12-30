@@ -74,6 +74,12 @@ def list_library(base_dir: Path | None = None) -> list[dict]:
             continue
         meta = load_song_meta(entry)
         if meta and (entry / "audio.ogg").exists() and meta.get("difficulties"):
+            if not meta.get("visuals") or any("mapSkin" not in d for d in meta["difficulties"]):
+                try:
+                    from .map_visuals import enrich_song_meta
+                    meta = enrich_song_meta(entry, meta)
+                except Exception:
+                    pass
             songs.append(meta)
     return songs
 
@@ -227,5 +233,6 @@ def import_osz_bytes(payload: bytes, base_dir: Path | None = None) -> dict:
         "coverUrl": f"/api/library/{song_id}/cover",
         "difficulties": diffs,
     }
-    save_song_meta(song_dir, meta)
+    from .map_visuals import enrich_song_meta
+    meta = enrich_song_meta(song_dir, meta)
     return meta

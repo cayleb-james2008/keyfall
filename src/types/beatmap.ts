@@ -2,6 +2,42 @@ export type GameMode = 'mania' | 'std';
 
 export type SourceKind = 'starter' | 'soundcloud' | 'youtube' | 'upload' | 'osz';
 
+export type SongVisualTheme = 'noir-grain' | 'horizon-pulse' | 'prism-shards' | 'vinyl-orbit';
+
+export interface SongVisualSpec {
+  theme: SongVisualTheme;
+  primary: string;
+  secondary: string;
+  accent: string;
+  bgTint: string;
+  bloom: number;
+  bpm: number;
+}
+
+export interface MapSkinSpec {
+  id: string;
+  name: string;
+  shape: 'bar' | 'orb' | 'arrow' | 'diamond';
+  hitsoundPack: 'soft-thock' | 'crisp-click' | 'mech-switch' | 'arcade-synth' | 'taiko-wood';
+  glowIntensity: number;
+  colors: {
+    lanes: [string, string, string, string];
+    laneAccents: [string, string, string, string];
+    receptorRim: string;
+    receptorActive: string;
+    stageBg: string;
+    stageBorder: string;
+    comboText: string;
+    accent: string;
+    cursor: string;
+    cursorTrail: string;
+    approachRing: string;
+    sliderBorder: string;
+    sliderTrack: string;
+    comboPalette: string[];
+  };
+}
+
 export type CurveType = 'L' | 'P' | 'B' | 'C';
 
 export interface ModFlags {
@@ -52,6 +88,7 @@ export interface DifficultySummary {
   peakNps: number;
   osuUrl: string;
   engine?: string;
+  mapSkin?: MapSkinSpec;
 }
 
 export interface SongSummary {
@@ -65,6 +102,7 @@ export interface SongSummary {
   previewTimeMs: number;
   audioUrl: string;
   coverUrl?: string;
+  visuals?: SongVisualSpec;
   tags?: string[];
   difficulties: DifficultySummary[];
 }

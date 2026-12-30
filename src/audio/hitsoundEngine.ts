@@ -3,43 +3,48 @@ import type { HitsoundPackId } from '../types/skin';
 
 interface PackSpec {
   baseFreq: number; endFreq: number; decaySec: number; oscType: OscillatorType;
-  clickFreq: number; clickEndFreq: number; clickDecaySec: number; clickGain: number; clickType: OscillatorType;
+  clickGain: number; clickFreq: number; clickQ: number; clickDecaySec: number;
   noiseGain: number; noiseHighpass: number;
 }
 
 const PACK_SPECS: Record<HitsoundPackId, PackSpec> = {
   'soft-thock': {
-    baseFreq: 228, endFreq: 68, decaySec: 0.058, oscType: 'triangle',
-    clickFreq: 1480, clickEndFreq: 520, clickDecaySec: 0.012, clickGain: 0.24, clickType: 'sine',
-    noiseGain: 0.19, noiseHighpass: 1550,
+    baseFreq: 196, endFreq: 62, decaySec: 0.042, oscType: 'triangle',
+    clickGain: 0.28, clickFreq: 2100, clickQ: 1.8, clickDecaySec: 0.011,
+    noiseGain: 0.16, noiseHighpass: 1700,
   },
   'crisp-click': {
-    baseFreq: 1160, endFreq: 295, decaySec: 0.032, oscType: 'square',
-    clickFreq: 3450, clickEndFreq: 1420, clickDecaySec: 0.009, clickGain: 0.34, clickType: 'triangle',
-    noiseGain: 0.26, noiseHighpass: 3500,
+    baseFreq: 290, endFreq: 95, decaySec: 0.022, oscType: 'triangle',
+    clickGain: 0.42, clickFreq: 3900, clickQ: 2.2, clickDecaySec: 0.009,
+    noiseGain: 0.22, noiseHighpass: 4100,
   },
   'mech-switch': {
-    baseFreq: 710, endFreq: 148, decaySec: 0.044, oscType: 'triangle',
-    clickFreq: 2650, clickEndFreq: 960, clickDecaySec: 0.011, clickGain: 0.28, clickType: 'square',
-    noiseGain: 0.36, noiseHighpass: 2400,
+    baseFreq: 245, endFreq: 82, decaySec: 0.032, oscType: 'triangle',
+    clickGain: 0.36, clickFreq: 2850, clickQ: 2.0, clickDecaySec: 0.012,
+    noiseGain: 0.26, noiseHighpass: 2600,
   },
   'arcade-synth': {
-    baseFreq: 550, endFreq: 192, decaySec: 0.064, oscType: 'sawtooth',
-    clickFreq: 1140, clickEndFreq: 440, clickDecaySec: 0.018, clickGain: 0.3, clickType: 'sine',
-    noiseGain: 0.13, noiseHighpass: 4300,
+    baseFreq: 260, endFreq: 78, decaySec: 0.036, oscType: 'sine',
+    clickGain: 0.32, clickFreq: 4600, clickQ: 2.6, clickDecaySec: 0.014,
+    noiseGain: 0.14, noiseHighpass: 5200,
   },
   'taiko-wood': {
-    baseFreq: 365, endFreq: 120, decaySec: 0.072, oscType: 'sine',
-    clickFreq: 1840, clickEndFreq: 740, clickDecaySec: 0.011, clickGain: 0.32, clickType: 'triangle',
-    noiseGain: 0.22, noiseHighpass: 1850,
+    baseFreq: 320, endFreq: 98, decaySec: 0.048, oscType: 'triangle',
+    clickGain: 0.34, clickFreq: 1650, clickQ: 3.1, clickDecaySec: 0.011,
+    noiseGain: 0.18, noiseHighpass: 1950,
   },
 };
 
-/** Zero-latency procedural Web Audio hitsound synthesizer with soft bus compression and incremental cues. */
+/**
+ * Key-neutral percussive Web Audio hitsound & SFX synthesizer.
+ * Zero competing tonal chords during songs: uses short percussive sweeps,
+ * shaped high-air metallic noise, vinyl thuds, glass bursts, and 808 subs.
+ */
 export class HitsoundEngine {
   private ctx: AudioContext | null = null;
   private masterBus: AudioNode | null = null;
-  private noiseBuffer: AudioBuffer | null = null;
+  private shortNoise: AudioBuffer | null = null;
+  private washNoise: AudioBuffer | null = null;
   private pack: HitsoundPackId = 'soft-thock';
   private volume = 0.7;
 
@@ -54,166 +59,205 @@ export class HitsoundEngine {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx({ latencyHint: 'interactive' });
-      if (typeof this.ctx.createDynamicsCompressor === 'function') {
+      const dest: AudioNode = this.ctx.destination;
+      if (typeof this.ctx.createDynamicsCompressor === 'function' && typeof this.ctx.createBiquadFilter === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -10; comp.knee.value = 14; comp.ratio.value = 6;
-        comp.attack.value = 0.002; comp.release.value = 0.06;
-        comp.connect(this.ctx.destination);
+        comp.threshold.value = -12; comp.knee.value = 16; comp.ratio.value = 6;
+        comp.attack.value = 0.002; comp.release.value = 0.055;
+        const lpf = this.ctx.createBiquadFilter();
+        lpf.type = 'lowpass'; lpf.frequency.value = 9500; lpf.Q.value = 0.6;
+        comp.connect(lpf); lpf.connect(dest);
         this.masterBus = comp;
       } else {
-        this.masterBus = this.ctx.destination;
+        this.masterBus = dest;
       }
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
-    if (!this.noiseBuffer) {
-      const len = Math.floor(this.ctx.sampleRate * 0.06);
-      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.26));
-      this.noiseBuffer = buf;
-    }
+    if (!this.shortNoise) this.shortNoise = this.makeNoiseBuffer(this.ctx, 0.08, 0.24);
+    if (!this.washNoise) this.washNoise = this.makeNoiseBuffer(this.ctx, 0.36, 0.42);
     return this.ctx;
   }
 
+  private makeNoiseBuffer(ctx: AudioContext, sec: number, decayRatio: number): AudioBuffer {
+    const len = Math.max(128, Math.floor(ctx.sampleRate * sec));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * decayRatio));
+    return buf;
+  }
+
   private getOutput(ctx: AudioContext): AudioNode { return this.masterBus ?? ctx.destination; }
+  private jitter(): number { return 1 + (Math.random() * 2 - 1) * 0.014; }
 
   playHit(flags?: Partial<HitSoundFlags>, packOverride?: HitsoundPackId): void {
     if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
     const spec = PACK_SPECS[packOverride ?? this.pack], now = ctx.currentTime;
-    const gainMaster = this.volume * 0.42, pitchVar = 1 + (Math.random() * 2 - 1) * 0.018;
-    this.playTone(ctx, now, spec.baseFreq * pitchVar, spec.endFreq * pitchVar, spec.decaySec, gainMaster, spec.oscType);
-    if (spec.clickGain > 0) this.playTone(ctx, now, spec.clickFreq * pitchVar, spec.clickEndFreq * pitchVar, spec.clickDecaySec, gainMaster * spec.clickGain, spec.clickType);
-    if (this.noiseBuffer && spec.noiseGain > 0) this.playNoise(ctx, now, 'highpass', spec.noiseHighpass * pitchVar, gainMaster * spec.noiseGain, spec.decaySec * 0.82);
-    if (flags?.whistle) this.playTone(ctx, now, 1760 * pitchVar, 1320 * pitchVar, 0.045, gainMaster * 0.25, 'sine');
-    if (flags?.finish) this.playTone(ctx, now, 120 * pitchVar, 48, 0.14, gainMaster * 0.45, 'triangle');
-    if (flags?.clap && this.noiseBuffer) this.playNoise(ctx, now, 'bandpass', 2100, gainMaster * 0.3, 0.055);
+    const g = this.volume * 0.42, v = this.jitter();
+    this.playTone(ctx, now, spec.baseFreq * v, spec.endFreq * v, spec.decaySec, g, spec.oscType);
+    if (this.shortNoise && spec.clickGain > 0) {
+      this.playNoise(ctx, this.shortNoise, now, 'bandpass', spec.clickFreq * v, g * spec.clickGain, spec.clickDecaySec, spec.clickQ);
+    }
+    if (this.shortNoise && spec.noiseGain > 0) {
+      this.playNoise(ctx, this.shortNoise, now, 'highpass', spec.noiseHighpass * v, g * spec.noiseGain, spec.decaySec * 0.72, 0.8);
+    }
+    if (flags?.finish) this.playTone(ctx, now, 112 * v, 44, 0.11, g * 0.42, 'sine');
+    if (flags?.clap && this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'bandpass', 2250, g * 0.28, 0.044, 1.4);
   }
 
-  playLnRelease(): void {
+  /** Key-neutral Gold Note: dry rim punch + dual high-air metallic shimmer noise (zero pitched chord). */
+  playGoldNote(): void {
     if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, v = 1 + (Math.random() * 2 - 1) * 0.018, g = this.volume * 0.22;
-    this.playTone(ctx, now, 420 * v, 640 * v, 0.032, g, 'triangle');
-    if (this.noiseBuffer) this.playNoise(ctx, now, 'highpass', 2900, g * 0.32, 0.024);
-  }
-
-  playSliderTick(): void {
-    if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, v = 1 + (Math.random() * 2 - 1) * 0.015, g = this.volume * 0.22;
-    this.playTone(ctx, now, 1260 * v, 1720 * v, 0.026, g, 'sine');
-    if (this.noiseBuffer) this.playNoise(ctx, now, 'highpass', 4200, g * 0.2, 0.016);
-  }
-
-  playSpinnerBonus(): void {
-    if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, g = this.volume * 0.26;
-    this.playTone(ctx, now, 880, 1320, 0.095, g, 'triangle');
-    this.playTone(ctx, now + 0.038, 1320, 1760, 0.13, g * 0.9, 'sine');
-  }
-
-  playCountdownTick(final = false): void {
-    if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    if (final) {
-      const g = this.volume * 0.32;
-      this.playTone(ctx, now, 1320, 1310, 0.12, g, 'sine');
-      this.playTone(ctx, now, 1980, 1965, 0.09, g * 0.45, 'triangle');
-    } else {
-      this.playTone(ctx, now, 660, 610, 0.055, this.volume * 0.26, 'triangle');
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.36, v = this.jitter();
+    this.playTone(ctx, now, 390 * v, 105 * v, 0.018, g * 0.9, 'triangle');
+    if (this.shortNoise) {
+      this.playNoise(ctx, this.shortNoise, now, 'highpass', 7500, g * 0.34, 0.024, 0.7);
+      this.playNoise(ctx, this.shortNoise, now, 'bandpass', 5800 * v, g * 0.46, 0.048, 5.0);
+    }
+    if (this.washNoise) {
+      this.playNoise(ctx, this.washNoise, now + 0.008, 'bandpass', 9800 * v, g * 0.34, 0.072, 4.0);
     }
   }
 
+  /** Key-neutral Milestone: silky brushed high-air shimmer + muted warm sub pulse. */
   playMilestone(): void {
     if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, g = this.volume * 0.22;
-    this.playTone(ctx, now, 784, 780, 0.11, g, 'sine');
-    this.playTone(ctx, now + 0.05, 1175, 1170, 0.15, g * 0.85, 'triangle');
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.28;
+    this.playTone(ctx, now, 90, 42, 0.052, g * 0.78, 'sine');
+    if (this.washNoise) this.playNoise(ctx, this.washNoise, now, 'highpass', 6500, g * 0.38, 0.115, 0.7);
   }
 
-  playMetronome(accent = false): void {
-    if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    this.playTone(ctx, ctx.currentTime, accent ? 1175 : 784, accent ? 587 : 392, 0.045, this.volume * 0.35, 'triangle');
-  }
-
+  /** Key-neutral Combo Break: damped low-pass vinyl/tape thud (zero sad beep). */
   playComboBreak(comboLost = 0): void {
     if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
     const now = ctx.currentTime;
-    if (comboLost < 5) { this.playTone(ctx, now, 145, 68, 0.075, this.volume * 0.14, 'triangle'); return; }
-    const g = this.volume * 0.22;
-    this.playTone(ctx, now, 310, 185, 0.15, g, 'triangle');
-    this.playTone(ctx, now + 0.045, 232, 118, 0.19, g * 0.85, 'sine');
+    if (comboLost < 5) {
+      this.playTone(ctx, now, 88, 42, 0.042, this.volume * 0.16, 'sine');
+      return;
+    }
+    const g = this.volume * 0.26;
+    this.playTone(ctx, now, 82, 34, 0.068, g, 'sine');
+    if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'lowpass', 360, g * 0.65, 0.058, 0.7);
   }
 
   playMiss(comboLost = 0): void { this.playComboBreak(comboLost); }
 
-  playGoldNote(): void {
-    if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, g = this.volume * 0.26;
-    this.playTone(ctx, now, 1318.5, 1312, 0.16, g, 'sine');
-    this.playTone(ctx, now, 1975.5, 1966, 0.13, g * 0.52, 'triangle');
-    this.playTone(ctx, now + 0.022, 2637, 2620, 0.14, g * 0.36, 'sine');
-  }
-
+  /** Key-neutral Shield Break: 3 staggered crystalline glass-shatter bursts + soft cushion thump. */
   playShieldBreak(): void {
     if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.32;
+    this.playTone(ctx, now, 125, 46, 0.055, g * 0.62, 'sine');
+    if (this.shortNoise) {
+      this.playNoise(ctx, this.shortNoise, now, 'bandpass', 4600, g * 0.56, 0.04, 6.0);
+      this.playNoise(ctx, this.shortNoise, now + 0.014, 'bandpass', 7200, g * 0.48, 0.048, 6.0);
+      this.playNoise(ctx, this.shortNoise, now + 0.029, 'bandpass', 10100, g * 0.4, 0.055, 6.0);
+    }
+  }
+
+  /** Key-neutral Rival KO / Break: 808 sub-impact boom + dry snare crack + wide air wash. */
+  playRivalBreak(): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.42;
+    this.playTone(ctx, now, 115, 30, 0.34, g, 'sine');
+    if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'bandpass', 2200, g * 0.62, 0.04, 2.0);
+    if (this.washNoise) this.playNoise(ctx, this.washNoise, now + 0.012, 'highpass', 2600, g * 0.44, 0.26, 0.7);
+  }
+
+  /** Duel Clash Window ignition: swept metallic whoosh + dry rim-snap. */
+  playDuelClash(): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.34;
+    this.playTone(ctx, now, 420, 130, 0.018, g * 0.72, 'triangle');
+    if (this.washNoise) {
+      this.playNoiseSweep(ctx, this.washNoise, now, 1100, 6400, g * 0.56, 0.095, 3.5);
+    }
+  }
+
+  /** Subtle low tension pulse when Rival surges ahead during a Clash Window. */
+  playRivalPush(): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, now, 110, 52, 0.042, this.volume * 0.16, 'sine');
+  }
+
+  playLnRelease(): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.18;
+    if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'highpass', 3200, g * 0.42, 0.014, 0.9);
+  }
+
+  playSliderTick(): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.2, v = this.jitter();
+    this.playTone(ctx, now, 340 * v, 140 * v, 0.016, g * 0.55, 'triangle');
+    if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now, 'bandpass', 4800 * v, g * 0.36, 0.016, 3.0);
+  }
+
+  playSpinnerBonus(): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.24;
+    if (this.washNoise) this.playNoiseSweep(ctx, this.washNoise, now, 2800, 8600, g * 0.48, 0.085, 2.5);
+  }
+
+  playCountdownTick(final = false): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
     const now = ctx.currentTime, g = this.volume * 0.28;
-    if (this.noiseBuffer) this.playNoise(ctx, now, 'highpass', 3200, g * 0.72, 0.06);
-    this.playTone(ctx, now, 2400, 1480, 0.09, g * 0.75, 'triangle');
-    this.playTone(ctx, now + 0.018, 1860, 920, 0.12, g * 0.65, 'sine');
-    this.playTone(ctx, now + 0.036, 1180, 520, 0.15, g * 0.5, 'triangle');
+    this.playTone(ctx, now, final ? 520 : 340, final ? 190 : 140, 0.024, g, 'triangle');
+    if (this.shortNoise && final) this.playNoise(ctx, this.shortNoise, now, 'highpass', 5200, g * 0.28, 0.04, 1.0);
+  }
+
+  playMetronome(accent = false): void {
+    if (this.volume <= 0.001) return;
+    const ctx = this.ensureContext(); if (!ctx) return;
+    this.playTone(ctx, ctx.currentTime, accent ? 620 : 390, accent ? 220 : 150, 0.026, this.volume * 0.3, 'triangle');
   }
 
   playHexBuy(level = 1): void {
     if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, step = Math.min(18, Math.max(0, Math.floor(level) - 1));
-    const scale = Math.pow(2, step / 18), g = this.volume * 0.25;
-    this.playTone(ctx, now, 440 * scale, 438 * scale, 0.075, g * 0.85, 'triangle');
-    this.playTone(ctx, now + 0.042, 659.25 * scale, 656 * scale, 0.13, g, 'sine');
-    if (this.noiseBuffer) this.playNoise(ctx, now, 'bandpass', 2600, g * 0.24, 0.02);
+    const ctx = this.ensureContext(); if (!ctx) return;
+    const now = ctx.currentTime, g = this.volume * 0.24;
+    const step = Math.min(12, Math.max(0, Math.floor(level) - 1)), lift = 1 + step * 0.025;
+    this.playTone(ctx, now, 240 * lift, 96 * lift, 0.026, g * 0.85, 'triangle');
+    if (this.shortNoise) this.playNoise(ctx, this.shortNoise, now + 0.008, 'bandpass', 3200 * lift, g * 0.42, 0.036, 4.0);
   }
 
-  playRivalBreak(): void {
-    if (this.volume <= 0.001) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime, g = this.volume * 0.32;
-    this.playTone(ctx, now, 150, 38, 0.36, g * 1.15, 'triangle');
-    this.playTone(ctx, now + 0.03, 261.6, 260, 0.28, g * 0.52, 'sawtooth');
-    this.playTone(ctx, now + 0.055, 329.6, 328, 0.29, g * 0.48, 'sawtooth');
-    this.playTone(ctx, now + 0.08, 392.0, 390, 0.31, g * 0.48, 'triangle');
-    this.playTone(ctx, now + 0.11, 523.3, 521, 0.36, g * 0.62, 'triangle');
-  }
-
-  private playNoise(ctx: AudioContext, t: number, filterType: BiquadFilterType, freq: number, gain: number, dur: number): void {
-    if (!this.noiseBuffer) return;
-    const src = ctx.createBufferSource(); src.buffer = this.noiseBuffer;
-    const filter = ctx.createBiquadFilter(); filter.type = filterType; filter.frequency.value = freq;
+  private playNoise(
+    ctx: AudioContext, buf: AudioBuffer, t: number, filterType: BiquadFilterType,
+    freq: number, gain: number, dur: number, q = 1.0,
+  ): void {
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const filter = ctx.createBiquadFilter(); filter.type = filterType; filter.frequency.value = freq; filter.Q.value = q;
     const ng = ctx.createGain();
     ng.gain.setValueAtTime(Math.max(0.0001, gain), t);
     ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter); filter.connect(ng); ng.connect(this.getOutput(ctx));
-    src.start(t);
+    src.start(t); src.stop(t + dur + 0.015);
+  }
+
+  private playNoiseSweep(
+    ctx: AudioContext, buf: AudioBuffer, t: number, f0: number, f1: number,
+    gain: number, dur: number, q = 3.0,
+  ): void {
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = q;
+    filter.frequency.setValueAtTime(Math.max(120, f0), t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(120, f1), t + dur);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(Math.max(0.0001, gain), t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter); filter.connect(ng); ng.connect(this.getOutput(ctx));
+    src.start(t); src.stop(t + dur + 0.015);
   }
 
   private playTone(ctx: AudioContext, t: number, f0: number, f1: number, dur: number, gain: number, type: OscillatorType): void {

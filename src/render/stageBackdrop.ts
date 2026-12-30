@@ -1,6 +1,8 @@
 import { Assets, BlurFilter, ColorMatrixFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import type { SongVisualSpec } from '../types/beatmap';
 import { clamp, hexToNumber, KF_GROUND, KF_INK, KF_VERMILION } from './colorUtils';
 import { makeCanvas } from './proceduralPainters';
+import { SongVisualsLayer } from './songVisuals';
 
 const EQ_BANDS = 32;
 
@@ -51,6 +53,7 @@ export class StageBackdrop {
   private readonly vignetteSprite: Sprite;
   private readonly vignetteTex: Texture;
   private readonly eqGfx = new Graphics();
+  private readonly visualsLayer = new SongVisualsLayer();
   private readonly fallbackDesat = new ColorMatrixFilter();
   private readonly fallbackBlur = new BlurFilter({ strength: 10, quality: 2 });
 
@@ -100,18 +103,13 @@ export class StageBackdrop {
     this.vignetteSprite = new Sprite(this.vignetteTex);
     this.vignetteSprite.alpha = 0.94;
 
-    this.container.addChild(this.groundGfx, this.dimOverlay, this.vignetteSprite, this.eqGfx);
+    this.container.addChild(this.groundGfx, this.dimOverlay, this.visualsLayer.container, this.vignetteSprite, this.eqGfx);
     if (coverUrl) void this.setCoverUrl(coverUrl);
   }
-
+  setVisuals(spec?: SongVisualSpec): void { this.visualsLayer.setSpec(spec); }
   setReduceMotion(value: boolean): void {
-    this.reduceMotion = value;
-    if (value) {
-      this.smoothBass = 0;
-      this.smoothMid = 0;
-      this.eqLevels.fill(0);
-      this.eqGfx.clear();
-    }
+    this.reduceMotion = value; this.visualsLayer.setReduceMotion(value);
+    if (value) { this.smoothBass = 0; this.smoothMid = 0; this.eqLevels.fill(0); this.eqGfx.clear(); }
   }
 
   setShowEqualizer(value: boolean): void {
@@ -220,6 +218,7 @@ export class StageBackdrop {
 
     this.smoothBass += (bass - this.smoothBass) * (bass > this.smoothBass ? 0.42 : 0.12);
     this.smoothMid += (mid - this.smoothMid) * (mid > this.smoothMid ? 0.38 : 0.14);
+    this.visualsLayer.update(this.smoothBass, this.smoothMid, songTimeMs, dt);
 
     const leftBase = Math.floor(this.pfX) - this.leftGap;
     const rightBase = Math.ceil(this.pfX + this.pfW) + this.rightGap;
@@ -269,6 +268,7 @@ export class StageBackdrop {
 
     this.groundGfx.clear();
     this.groundGfx.rect(0, 0, this.width, this.height).fill({ color: KF_GROUND, alpha: 1 });
+    this.visualsLayer.resize(this.width, this.height);
 
     this.dimOverlay.clear();
     const tint = hexToNumber(this.stageBgHex, KF_GROUND);
@@ -287,7 +287,7 @@ export class StageBackdrop {
   destroy(): void {
     this.disposed = true;
     this.releaseOwnedCover();
-    this.vignetteTex.destroy(true);
+    this.visualsLayer.destroy(); this.vignetteTex.destroy(true);
     this.container.destroy({ children: true });
   }
 }

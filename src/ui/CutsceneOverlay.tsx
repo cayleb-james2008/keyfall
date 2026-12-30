@@ -59,7 +59,7 @@ function drawOscilloscope(
 export function CutsceneOverlay({ era, songs, reduceMotion = false, volume = 0.7, onClose }: CutsceneOverlayProps) {
   const script = era ? getCutsceneScript(era) : null;
   const boundTrack = era ? resolveEraTrack(era, songs ?? []) : null;
-  const coverUrl = boundTrack?.coverUrl || script?.plateUrl || '/starter-songs/neon-horizon/cover.jpg';
+  const coverUrl = boundTrack?.coverUrl || script?.plateUrl || '/covers/overpass.jpg';
   const [beatIdx, setBeatIdx] = useState(0);
   const [visibleChars, setVisibleChars] = useState(0);
 

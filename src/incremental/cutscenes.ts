@@ -7,7 +7,7 @@ export const CUTSCENES: Record<EraNumber, CutsceneScript> = {
     title: 'Baseline Signal',
     rival: 'CHAMBER',
     subtitle: 'Opening Warmup',
-    plateUrl: '/starter-songs/neon-horizon/cover.jpg',
+    plateUrl: '/covers/overpass.jpg',
     accent: '#38BDF8',
     rootFreqHz: 55.0,
     beats: [
@@ -37,7 +37,7 @@ export const CUTSCENES: Record<EraNumber, CutsceneScript> = {
     title: 'KIRA',
     rival: 'KIRA',
     subtitle: 'Speed Duel',
-    plateUrl: '/starter-songs/velocity-protocol/cover.jpg',
+    plateUrl: '/covers/stairs.jpg',
     accent: '#FF3D2E',
     rootFreqHz: 61.74,
     beats: [
@@ -67,7 +67,7 @@ export const CUTSCENES: Record<EraNumber, CutsceneScript> = {
     title: 'VEX',
     rival: 'VEX',
     subtitle: 'Pattern Trial',
-    plateUrl: '/starter-songs/midnight-kinetix/cover.jpg',
+    plateUrl: '/covers/reel.jpg',
     accent: '#38BDF8',
     rootFreqHz: 65.41,
     beats: [
@@ -97,7 +97,7 @@ export const CUTSCENES: Record<EraNumber, CutsceneScript> = {
     title: 'SORA',
     rival: 'SORA',
     subtitle: 'Fever Showdown',
-    plateUrl: '/starter-songs/neon-horizon/cover.jpg',
+    plateUrl: '/covers/overpass.jpg',
     accent: '#FF3D2E',
     rootFreqHz: 73.42,
     beats: [
@@ -127,7 +127,7 @@ export const CUTSCENES: Record<EraNumber, CutsceneScript> = {
     title: 'ZERO',
     rival: 'ZERO',
     subtitle: 'Final Boss',
-    plateUrl: '/starter-songs/velocity-protocol/cover.jpg',
+    plateUrl: '/covers/stairs.jpg',
     accent: '#F4F2ED',
     rootFreqHz: 49.0,
     beats: [

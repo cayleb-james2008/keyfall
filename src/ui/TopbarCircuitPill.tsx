@@ -12,14 +12,16 @@ const STUDIO_TABS: ReadonlyArray<{ id: StudioView; label: string }> = [
 ];
 
 export function StudioNavTabs({
-  activeView, onChangeView,
+  activeView, onChangeView, circuitEnabled = true,
 }: {
   activeView: StudioView;
   onChangeView: (view: StudioView) => void;
+  circuitEnabled?: boolean;
 }) {
+  const tabs = circuitEnabled ? STUDIO_TABS : STUDIO_TABS.filter((t) => t.id !== 'circuit');
   return (
     <nav className="kf-studio-tabs" aria-label="Studio workspace">
-      {STUDIO_TABS.map((tab) => (
+      {tabs.map((tab) => (
         <button
           key={tab.id} type="button" className="kf-studio-tab"
           data-testid={`nav-tab-${tab.id}`}
