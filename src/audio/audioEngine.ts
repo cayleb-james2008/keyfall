@@ -11,42 +11,35 @@ export interface AudioSpectrum {
 
 const SPECTRUM_FFT_SIZE = 256;
 const SPECTRUM_BIN_COUNT = SPECTRUM_FFT_SIZE / 2;
+const PREVIEW_LOOP_SPAN_SEC = 24;
 
 /**
  * Web Audio playback engine with hardware-clock access, playback rate control,
- * instant seek/pause, and chorus preview looping with smooth 300ms fades.
+ * instant seek/pause, and real-time scrubbable chorus preview looping.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
-  private musicGain: GainNode | null = null;
+  private masterGain: GainNode | null = null; private musicGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private readonly spectrumBins = new Uint8Array(SPECTRUM_BIN_COUNT);
   private readonly spectrumOut: AudioSpectrum = {
-    bass: 0,
-    mid: 0,
-    high: 0,
-    bins: this.spectrumBins,
-    playing: false,
-    timeSec: 0,
+    bass: 0, mid: 0, high: 0, bins: this.spectrumBins, playing: false, timeSec: 0,
   };
   private spectrumZeroed = true;
-  private buffer: AudioBuffer | null = null;
-  private currentUrl: string | null = null;
+  private buffer: AudioBuffer | null = null; private currentUrl: string | null = null;
   private source: AudioBufferSourceNode | null = null;
-  private playing = false;
-  private isPreview = false;
-  private rate = 1.0;
-  private startCtxTime = 0;
-  private startOffsetSec = 0;
-  private pausedOffsetSec = 0;
-  private masterVol = 0.85;
-  private musicVol = 0.8;
-  private muted = false;
+  private playing = false; private isPreview = false; private rate = 1.0;
+  private startCtxTime = 0; private startOffsetSec = 0; private pausedOffsetSec = 0;
+  private previewLoopStartSec = 0; private previewLoopEndSec = 0; private previewCursorMs = 0;
+  private pendingPreviewSeekMs: number | null = null;
+  private loadRequestId = 0; private previewRequestId = 0;
+  private masterVol = 0.85; private musicVol = 0.8; private muted = false;
 
   ensureContext(): AudioContext {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx({ latencyHint: 'interactive' });
       this.masterGain = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
@@ -62,9 +55,7 @@ export class AudioEngine {
       this.masterGain.connect(this.ctx.destination);
       this.applyVolumes();
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
   }
 
@@ -73,8 +64,8 @@ export class AudioEngine {
       currentTimeSec: () => (this.ctx ? this.ctx.currentTime : performance.now() / 1000),
       outputLatencySec: () => {
         if (!this.ctx) return 0;
-        const ctxAny = this.ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
-        return (ctxAny.outputLatency || 0) + (ctxAny.baseLatency || 0);
+        const c = this.ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
+        return (c.outputLatency || 0) + (c.baseLatency || 0);
       },
     };
   }
@@ -107,12 +98,15 @@ export class AudioEngine {
 
   async loadUrl(url: string): Promise<AudioBuffer | null> {
     if (this.currentUrl === url && this.buffer) return this.buffer;
+    const reqId = ++this.loadRequestId;
     const ctx = this.ensureContext();
     try {
       const res = await fetch(url);
-      if (!res.ok) return null;
+      if (!res.ok || reqId !== this.loadRequestId) return null;
       const ab = await res.arrayBuffer();
+      if (reqId !== this.loadRequestId) return null;
       const decoded = await ctx.decodeAudioData(ab);
+      if (reqId !== this.loadRequestId) return null;
       this.currentUrl = url;
       this.buffer = decoded;
       return decoded;
@@ -127,16 +121,16 @@ export class AudioEngine {
 
   play(offsetMs = 0, rate = 1.0, fadeInMs = 0): void {
     if (!this.buffer) return;
+    this.previewRequestId++;
+    this.pendingPreviewSeekMs = null;
     const ctx = this.ensureContext();
     this.stopSource();
-
     this.rate = Math.max(0.5, Math.min(2.0, rate));
     const offsetSec = Math.max(0, Math.min(this.buffer.duration - 0.01, offsetMs / 1000));
     const src = ctx.createBufferSource();
     src.buffer = this.buffer;
     src.playbackRate.value = this.rate;
     src.connect(this.musicGain!);
-
     if (fadeInMs > 0) {
       const t = ctx.currentTime;
       this.musicGain!.gain.cancelScheduledValues(t);
@@ -145,7 +139,6 @@ export class AudioEngine {
     } else {
       this.applyVolumes();
     }
-
     src.start(0, offsetSec);
     this.source = src;
     this.startCtxTime = ctx.currentTime;
@@ -153,46 +146,74 @@ export class AudioEngine {
     this.pausedOffsetSec = offsetSec;
     this.playing = true;
     this.isPreview = false;
-
-    src.onended = () => {
-      if (this.source === src) {
-        this.playing = false;
-      }
-    };
+    src.onended = () => { if (this.source === src) this.playing = false; };
   }
 
-  async playPreview(url: string, previewTimeMs = 0): Promise<void> {
+  async playPreview(url: string, startMs = 0): Promise<void> {
+    const reqId = ++this.previewRequestId;
+    this.pendingPreviewSeekMs = null;
+    this.previewCursorMs = Math.max(0, startMs);
     const buf = await this.loadUrl(url);
-    if (!buf) return;
+    if (!buf || reqId !== this.previewRequestId) return;
+    const targetMs = this.pendingPreviewSeekMs ?? startMs;
+    this.pendingPreviewSeekMs = null;
+    this.startPreviewSource(buf, targetMs / 1000, 0.28);
+  }
+
+  seekPreview(timeMs: number): void {
+    const durMs = this.buffer ? this.buffer.duration * 1000 : 0;
+    const clampedMs = durMs > 100 ? Math.max(0, Math.min(durMs - 50, timeMs)) : Math.max(0, timeMs);
+    this.previewCursorMs = clampedMs;
+    this.pausedOffsetSec = clampedMs / 1000;
+    this.pendingPreviewSeekMs = clampedMs;
+    if (this.isPreview && this.buffer) {
+      this.startPreviewSource(this.buffer, clampedMs / 1000, 0.02);
+    }
+  }
+
+  getPreviewTimeMs(): number {
+    if (this.isPreview && this.playing && this.ctx && this.ctx.state === 'running') {
+      const elapsed = Math.max(0, (this.ctx.currentTime - this.startCtxTime) * this.rate);
+      const raw = this.startOffsetSec + elapsed;
+      const span = this.previewLoopEndSec - this.previewLoopStartSec;
+      if (span > 0.05 && raw >= this.previewLoopEndSec) {
+        return (this.previewLoopStartSec + ((raw - this.previewLoopStartSec) % span)) * 1000;
+      }
+      return raw * 1000;
+    }
+    return this.playing && !this.isPreview ? this.getCurrentTimeMs() : this.previewCursorMs;
+  }
+
+  private startPreviewSource(buf: AudioBuffer, startSec: number, fadeInSec: number): void {
     const ctx = this.ensureContext();
     this.stopSource();
-
-    const startSec = Math.max(0, Math.min(buf.duration - 5, previewTimeMs / 1000));
+    const dur = Math.max(0.1, buf.duration);
+    const clampedStart = Math.max(0, Math.min(dur - 0.05, startSec));
+    const loopEnd = Math.min(dur, clampedStart + PREVIEW_LOOP_SPAN_SEC);
+    const loopStart = loopEnd - clampedStart >= 4 ? clampedStart : Math.max(0, loopEnd - 16);
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    src.loopStart = startSec;
-    src.loopEnd = Math.min(buf.duration, startSec + 24);
+    src.loopStart = loopStart;
+    src.loopEnd = loopEnd;
     src.connect(this.musicGain!);
-
     const t = ctx.currentTime;
     this.musicGain!.gain.cancelScheduledValues(t);
     this.musicGain!.gain.setValueAtTime(0.0001, t);
-    this.musicGain!.gain.linearRampToValueAtTime(this.musicVol, t + 0.3);
-
-    src.start(0, startSec);
-    this.source = src;
-    this.startCtxTime = t;
-    this.startOffsetSec = startSec;
-    this.playing = true;
-    this.isPreview = true;
+    this.musicGain!.gain.linearRampToValueAtTime(this.musicVol, t + fadeInSec);
+    src.start(0, clampedStart);
+    this.source = src; this.rate = 1.0;
+    this.startCtxTime = t; this.startOffsetSec = clampedStart; this.pausedOffsetSec = clampedStart;
+    this.previewLoopStartSec = loopStart; this.previewLoopEndSec = loopEnd;
+    this.previewCursorMs = clampedStart * 1000;
+    this.playing = true; this.isPreview = true;
   }
 
   stopPreview(fadeOutMs = 300): void {
-    if (!this.isPreview || !this.ctx || !this.musicGain) {
-      this.stop();
-      return;
-    }
+    this.previewRequestId++;
+    this.pendingPreviewSeekMs = null;
+    if (!this.isPreview || !this.ctx || !this.musicGain) { this.stop(); return; }
+    this.previewCursorMs = this.getPreviewTimeMs();
     const t = this.ctx.currentTime;
     const prevSrc = this.source;
     this.musicGain.gain.cancelScheduledValues(t);
@@ -221,6 +242,8 @@ export class AudioEngine {
   }
 
   stop(): void {
+    this.previewRequestId++;
+    this.pendingPreviewSeekMs = null;
     this.stopSource();
     this.playing = false;
     this.isPreview = false;
@@ -229,38 +252,27 @@ export class AudioEngine {
 
   getCurrentTimeSec(): number {
     if (!this.playing || !this.ctx) return this.pausedOffsetSec;
+    if (this.isPreview) return this.getPreviewTimeMs() / 1000;
     return this.startOffsetSec + (this.ctx.currentTime - this.startCtxTime) * this.rate;
   }
 
-  getCurrentTimeMs(): number {
-    return this.getCurrentTimeSec() * 1000;
-  }
-
-  isPlaying(): boolean {
-    return this.playing;
-  }
+  getCurrentTimeMs(): number { return this.getCurrentTimeSec() * 1000; }
+  isPlaying(): boolean { return this.playing; }
 
   /** Live FFT bands (0..1) + 128-bin Uint8Array; reuses pre-allocated buffers (zero GC). */
   getAudioSpectrum(): AudioSpectrum {
     const out = this.spectrumOut;
     const bins = this.spectrumBins;
-    out.timeSec = this.getCurrentTimeSec();
+    out.timeSec = this.isPreview ? this.getPreviewTimeMs() / 1000 : this.getCurrentTimeSec();
     if (!this.playing || !this.analyser || !this.ctx || this.ctx.state !== 'running') {
-      if (!this.spectrumZeroed) {
-        bins.fill(0);
-        this.spectrumZeroed = true;
-      }
-      out.bass = 0;
-      out.mid = 0;
-      out.high = 0;
-      out.playing = false;
+      if (!this.spectrumZeroed) { bins.fill(0); this.spectrumZeroed = true; }
+      out.bass = 0; out.mid = 0; out.high = 0; out.playing = false;
       return out;
     }
     this.analyser.getByteFrequencyData(bins);
     this.spectrumZeroed = false;
     const bass =
-      (bins[0] * 1.15 + bins[1] * 1.25 + bins[2] * 1.1 + bins[3] * 0.85 + bins[4] * 0.65) /
-      (5 * 255);
+      (bins[0] * 1.15 + bins[1] * 1.25 + bins[2] * 1.1 + bins[3] * 0.85 + bins[4] * 0.65) / (5 * 255);
     let midSum = 0;
     for (let i = 5; i <= 24; i++) midSum += bins[i];
     let highSum = 0;
@@ -274,11 +286,7 @@ export class AudioEngine {
 
   private stopSource(): void {
     if (!this.source) return;
-    try {
-      this.source.onended = null;
-      this.source.stop();
-      this.source.disconnect();
-    } catch { /* already stopped */ }
+    try { this.source.onended = null; this.source.stop(); this.source.disconnect(); } catch { /* noop */ }
     this.source = null;
   }
 }

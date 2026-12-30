@@ -1,23 +1,19 @@
-import { Download, Play } from 'lucide-react';
-import type {
-  DifficultyStats,
-  DifficultySummary,
-  ModFlags,
-  SongSummary,
-} from '../types/beatmap';
+import { useEffect, useRef, useState } from 'react';
+import { Download, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import type { DifficultyStats, DifficultySummary, ModFlags, SongSummary } from '../types/beatmap';
+import type { GradeType } from '../types/replay';
 import { getExportOszUrl } from '../api/client';
 import { NpsSparkline } from './NpsSparkline';
-import { formatCount, formatMapperLabel, formatStars, formatTime } from './format';
+import { formatCount, formatMapperLabel, formatStars, formatTime, gradeColor } from './format';
 
-const MOD_LIST: Array<{ key: keyof ModFlags; label: string }> = [
-  { key: 'auto', label: 'AUTO' },
-  { key: 'doubleTime', label: 'DT' },
-  { key: 'nightcore', label: 'NC' },
-  { key: 'halfTime', label: 'HT' },
-  { key: 'mirror', label: 'MR' },
-  { key: 'noFail', label: 'NF' },
-  { key: 'hardRock', label: 'HR' },
-  { key: 'easy', label: 'EZ' },
+const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: string }> = [
+  { key: 'doubleTime', code: 'DT', name: 'Double Time (1.50×)' },
+  { key: 'nightcore', code: 'NC', name: 'Nightcore (1.50×)' },
+  { key: 'halfTime', code: 'HT', name: 'Half Time (0.75×)' },
+  { key: 'mirror', code: 'MR', name: 'Mirror 4K Lanes' },
+  { key: 'noFail', code: 'NF', name: 'No Fail' },
+  { key: 'hardRock', code: 'HR', name: 'Hard Rock' },
+  { key: 'easy', code: 'EZ', name: 'Easy' },
 ];
 
 interface SongDetailStageProps {
@@ -26,214 +22,227 @@ interface SongDetailStageProps {
   mods: ModFlags;
   activeSkinName: string;
   stats: DifficultyStats | null;
+  bestGrade?: GradeType;
+  previewTimeMs: number;
+  reduceMotion: boolean;
   onSelectDiff: (diffId: string) => void;
   onToggleMod: (mod: keyof ModFlags) => void;
   onRateChange: (rate: number) => void;
+  onResetMods: () => void;
+  onSeekPreview: (timeMs: number) => void;
   onPlay: (auto?: boolean) => void;
 }
 
-export function SongDetailStage({
-  song,
-  diff,
-  mods,
-  activeSkinName,
-  stats,
-  onSelectDiff,
-  onToggleMod,
-  onRateChange,
-  onPlay,
-}: SongDetailStageProps) {
+export function SongDetailStage(props: SongDetailStageProps) {
+  const { song, diff, mods, activeSkinName, stats, bestGrade, previewTimeMs, reduceMotion } = props;
+  const [modsOpen, setModsOpen] = useState(false);
+  const cmdWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!modsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (cmdWrapRef.current && !cmdWrapRef.current.contains(e.target as Node)) setModsOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setModsOpen(false); }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [modsOpen]);
+
   if (!song || !diff) {
     return (
-      <section className="detail-stage" aria-label="Selected song telemetry">
-        <div className="k-void" style={{ flex: 1 }}>
-          <span>Select a track from the ledger to inspect telemetry</span>
+      <section className="kf-hero-stage" aria-label="Selected track stage">
+        <div className="kf-hero-copy">
+          <span className="kf-track-kicker">Rhythm Instrument Studio</span>
+          <h1 className="kf-track-title">Keyfall</h1>
+          <p className="kf-track-artist">Select a track from the wheel to inspect and play.</p>
         </div>
       </section>
     );
   }
 
-  const ratePct = Math.max(0, Math.min(100, ((mods.rate - 0.5) / 1.5) * 100));
-  const activeModCount = MOD_LIST.filter((m) => Boolean(mods[m.key])).length;
+  const durationMs = diff.lengthMs || song.lengthMs || 120000;
   const canExport = song.source !== 'starter';
+  const activeModCodes = DRAWER_MODS.filter((m) => Boolean(mods[m.key])).map((m) => m.code);
+  const customRate = Math.abs(mods.rate - 1) > 0.005;
+  const hasCustomMods = activeModCodes.length > 0 || customRate;
+  const modsLabel = hasCustomMods
+    ? [...activeModCodes, ...(customRate ? [`${mods.rate.toFixed(2)}×`] : [])].join(' · ')
+    : 'Mods & Rate';
+  const modeStat = diff.mode === 'mania' ? `${diff.lnPercent.toFixed(0)}% LN` : `AR ${diff.ar.toFixed(1)}`;
 
   return (
-    <section className="detail-stage" aria-label="Selected song telemetry">
-      <div className="detail-hero">
-        <div className="detail-cover-box">
+    <section className="kf-hero-stage" aria-label="Selected track stage">
+      <div className="kf-hero-head">
+        <div className="kf-cover-frame">
           <img
             src={song.coverUrl || '/starter-songs/neon-horizon/cover.jpg'}
-            alt={`${song.title} cover art`}
-            className="detail-cover"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.opacity = '0.12';
-            }}
+            alt={`${song.title} album artwork`}
+            className="kf-cover-img"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = '0.12'; }}
           />
         </div>
-        <div style={{ minWidth: 0 }}>
-          <h2 className="detail-title">{song.title}</h2>
-          <p className="detail-artist">{song.artist}</p>
+
+        <div className="kf-hero-copy">
+          <div className="kf-track-kicker">
+            <span className={diff.mode === 'mania' ? 'kf-badge kf-badge--accent' : 'kf-badge kf-badge--cyan'}>
+              {diff.mode === 'mania' ? '4K Mania' : 'osu! Standard'}
+            </span>
+            <span className="tabular">{formatStars(diff.starRating)}</span>
+            {bestGrade && (
+              <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>
+                Best {bestGrade}
+              </span>
+            )}
+          </div>
+
+          <h1 className="kf-track-title" title={song.title}>{song.title}</h1>
+          <p className="kf-track-artist" title={song.artist}>{song.artist}</p>
+
+          <div className="kf-track-meta tabular" aria-label="Beatmap technical details">
+            <span>{Math.round(diff.bpm)} BPM</span>
+            <span className="kf-meta-sep" aria-hidden="true">·</span>
+            <span>{formatTime(durationMs)}</span>
+            <span className="kf-meta-sep" aria-hidden="true">·</span>
+            <span>{formatCount(diff.objectCount)} objects</span>
+            <span className="kf-meta-sep" aria-hidden="true">·</span>
+            <span>{modeStat}</span>
+            <span className="kf-meta-sep" aria-hidden="true">·</span>
+            <span>{formatMapperLabel(song.source, diff.engine)}</span>
+          </div>
         </div>
       </div>
 
-      <div className="star-hero">
-        <div className="star-hero-figure" aria-label={`Difficulty ${diff.starRating.toFixed(2)} stars`}>
-          {diff.starRating.toFixed(2)}
-          <span className="star-hero-mark" aria-hidden="true">★</span>
-        </div>
-        <div className="star-hero-meta">
-          <span className="k-plate k-plate--sm">
-            {diff.mode === 'mania' ? '4K MANIA' : 'OSU! STD'}
-          </span>
-          <span className="star-hero-mapper" title={formatMapperLabel(song.source, diff.engine)}>
-            {formatMapperLabel(song.source, diff.engine)}
-          </span>
-        </div>
-      </div>
-
-      <hr className="k-tail" aria-hidden="true" />
-
-      <dl className="rail-ledger" aria-label="Beatmap technical metrics">
-        <div className="k-leader">
-          <dt className="k-leader-label">BPM</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{Math.round(diff.bpm)}</dd>
-        </div>
-        <div className="k-leader">
-          <dt className="k-leader-label">Length</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{formatTime(diff.lengthMs || song.lengthMs)}</dd>
-        </div>
-        <div className="k-leader">
-          <dt className="k-leader-label">Notes</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{formatCount(diff.objectCount)}</dd>
-        </div>
-        <div className="k-leader">
-          <dt className="k-leader-label">Long Notes</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{diff.lnPercent.toFixed(0)}%</dd>
-        </div>
-        <div className="k-leader">
-          <dt className="k-leader-label">OD / AR</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{diff.od.toFixed(1)} / {diff.ar.toFixed(1)}</dd>
-        </div>
-        <div className="k-leader">
-          <dt className="k-leader-label">Mapper</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{formatMapperLabel(song.source, diff.engine)}</dd>
-        </div>
-        <div className="k-leader">
-          <dt className="k-leader-label">Skin</dt>
-          <span className="k-leader-dots" aria-hidden="true" />
-          <dd className="k-leader-val">{activeSkinName}</dd>
-        </div>
-      </dl>
-
-      <NpsSparkline bins={stats?.bins ?? []} peakNps={stats?.peakNps ?? diff.peakNps ?? 0} />
-
-      <div>
-        <div className="rail-section-label">
-          <span>Difficulty</span>
-          <span className="tabular">{song.difficulties.length} charts</span>
-        </div>
-        <div className="diff-strip" role="group" aria-label="Difficulties" style={{ marginTop: 5 }}>
-          {song.difficulties.map((d) => (
+      <div className="kf-diff-row" role="group" aria-label="Difficulties">
+        {song.difficulties.map((d) => {
+          const needsPrefix = !d.name.startsWith('4K') && !d.name.startsWith('Std');
+          const label = needsPrefix ? `${d.mode === 'mania' ? '4K' : 'Std'} ${d.name}` : d.name;
+          return (
             <button
               key={d.id}
               type="button"
-              className="diff-pill"
+              className="kf-diff-btn"
               aria-pressed={diff.id === d.id}
-              onClick={() => onSelectDiff(d.id)}
+              onClick={() => props.onSelectDiff(d.id)}
             >
-              {!d.name.startsWith('4K') && !d.name.startsWith('Std') && (
-                <span>{d.mode === 'mania' ? '4K' : 'Std'}</span>
-              )}
-              <strong>{d.name}</strong>
-              <span className="diff-pill-star tabular">{formatStars(d.starRating)}</span>
+              <span>{label}</span>
+              <span className="kf-diff-star tabular">{formatStars(d.starRating)}</span>
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
-      <div className="mods-block">
-        <div className="rail-section-label">
-          <span>Modifiers</span>
-          <span className="tabular">{activeModCount > 0 ? `${activeModCount} active` : 'Nomod'}</span>
-        </div>
-        <div className="mods-grid" role="group" aria-label="Gameplay mods">
-          {MOD_LIST.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              className={`mod-chip${m.key === 'auto' ? ' mod-chip--auto' : ''}`}
-              aria-pressed={Boolean(mods[m.key])}
-              onClick={() => onToggleMod(m.key)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+      <NpsSparkline
+        bins={stats?.bins ?? []}
+        peakNps={stats?.peakNps ?? diff.peakNps ?? 0}
+        durationMs={durationMs}
+        previewTimeMs={previewTimeMs}
+        reduceMotion={reduceMotion}
+        onSeek={props.onSeekPreview}
+      />
 
-        <div className="rate-gauge">
-          <div className="rate-gauge-head">
-            <label htmlFor="speed-rate-slider">Speed Rate</label>
-            <span className="rate-gauge-val tabular">{mods.rate.toFixed(2)}×</span>
-          </div>
-          <div className="rate-gauge-control">
-            <div className="k-ruler-bar" aria-hidden="true">
-              <div
-                className={`k-ruler-fill${mods.rate !== 1 ? ' k-ruler-fill--ember' : ''}`}
-                style={{ width: `${ratePct}%` }}
-              />
-              <div className="k-ruler-needle" style={{ left: `${ratePct}%` }} />
+      <div className="kf-cmd-wrap" ref={cmdWrapRef}>
+        {modsOpen && (
+          <div className="kf-mods-drawer" role="region" aria-label="Modifiers and playback rate" data-testid="mods-drawer">
+            <div className="kf-mods-drawer-head">
+              <span>Modifiers &amp; Rate</span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {hasCustomMods && (
+                  <button type="button" className="kf-btn kf-btn--sm kf-btn--ghost" onClick={props.onResetMods}>
+                    <RotateCcw size={12} aria-hidden="true" />
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="kf-btn kf-btn--sm kf-btn--ghost"
+                  aria-label="Close modifiers drawer"
+                  onClick={() => setModsOpen(false)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
             </div>
-            <input
-              id="speed-rate-slider"
-              type="range"
-              min={0.5}
-              max={2.0}
-              step={0.05}
-              value={mods.rate}
-              aria-label="Playback rate"
-              className="rate-gauge-input"
-              onChange={(e) => onRateChange(Number(e.target.value))}
-            />
-          </div>
-          <div className="rate-gauge-ticks" aria-hidden="true">
-            <span>0.50×</span>
-            <span>1.00×</span>
-            <span>1.50×</span>
-            <span>2.00×</span>
-          </div>
-        </div>
-      </div>
 
-      <div className="detail-actions">
-        <button
-          type="button"
-          className="k-plate play-cta"
-          aria-label="PLAY (Enter)"
-          onClick={() => onPlay(false)}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <Play size={15} fill="currentColor" aria-hidden="true" />
-            PLAY
-          </span>
-          <kbd className="k-keycap k-keycap--inv">ENTER</kbd>
-        </button>
+            <div className="kf-mods-grid" role="group" aria-label="Gameplay modifiers">
+              {DRAWER_MODS.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  className="kf-btn kf-btn--sm"
+                  title={m.name}
+                  aria-pressed={Boolean(mods[m.key])}
+                  onClick={() => props.onToggleMod(m.key)}
+                >
+                  {m.code}
+                </button>
+              ))}
+            </div>
 
-        <div className={`detail-sub-actions${canExport ? '' : ' detail-sub-actions--single'}`}>
-          <button type="button" className="k-btn" onClick={() => onPlay(true)}>
+            <div className="kf-rate-row">
+              <div className="kf-rate-head">
+                <label htmlFor="kf-rate-slider">Playback Rate</label>
+                <span className="tabular" style={{ color: 'var(--ink)' }}>{mods.rate.toFixed(2)}×</span>
+              </div>
+              <input
+                id="kf-rate-slider"
+                type="range"
+                min={0.5}
+                max={2.0}
+                step={0.05}
+                value={mods.rate}
+                aria-label="Playback rate"
+                className="kf-slider"
+                onChange={(e) => props.onRateChange(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="kf-mods-drawer-foot">
+              <span className="tabular" style={{ fontSize: 11, color: 'var(--ink-3)' }}>Skin · {activeSkinName}</span>
+              {canExport && (
+                <a href={getExportOszUrl(song.id)} download className="kf-btn kf-btn--sm">
+                  <Download size={12} aria-hidden="true" />
+                  Export .osz
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="kf-cmd-row">
+          <button
+            type="button"
+            className="kf-btn-primary kf-play-btn"
+            aria-label="PLAY (Enter)"
+            onClick={() => props.onPlay(false)}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+              <Play size={15} fill="currentColor" aria-hidden="true" />
+              PLAY
+            </span>
+            <kbd className="kf-keycap kf-keycap--inv">ENTER</kbd>
+          </button>
+
+          <button type="button" className="kf-btn kf-cmd-secondary" onClick={() => props.onPlay(true)}>
             Watch Auto
           </button>
-          {canExport && (
-            <a href={getExportOszUrl(song.id)} download className="k-btn">
-              <Download size={12} aria-hidden="true" />
-              Export .osz
-            </a>
-          )}
+
+          <button
+            type="button"
+            className="kf-btn kf-cmd-secondary kf-mods-trigger"
+            data-testid="mods-drawer-toggle"
+            data-has-mods={hasCustomMods}
+            aria-expanded={modsOpen}
+            onClick={() => setModsOpen((o) => !o)}
+          >
+            <SlidersHorizontal size={14} strokeWidth={1.6} aria-hidden="true" />
+            <span>{modsLabel}</span>
+          </button>
         </div>
       </div>
     </section>

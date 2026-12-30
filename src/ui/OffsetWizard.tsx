@@ -127,19 +127,17 @@ export function OffsetWizard({ currentOffsetMs, onApplyOffset }: OffsetWizardPro
   const meanPct = ((Math.max(-RANGE_MS, Math.min(RANGE_MS, mean)) + RANGE_MS) / (RANGE_MS * 2)) * 100;
 
   return (
-    <section className="wizard-box" aria-label="120 BPM offset calibration oscilloscope">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+    <section className="kf-cal-box" aria-label="120 BPM Calibration Tap Pad">
+      <div className="kf-cal-head">
         <div>
-          <div style={{ fontFamily: 'var(--font-wide)', fontSize: 12.5, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink)' }}>
-            120 BPM Offset Calibration Oscilloscope
-          </div>
-          <div style={{ fontSize: 11.5, color: 'var(--soft)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+          <div className="kf-cal-title">120 BPM Calibration Tap Pad</div>
+          <div className="kf-cal-hint">
             <span>Tap</span>
-            <kbd className="k-keycap">SPC</kbd>
-            <kbd className="k-keycap">D</kbd>
-            <kbd className="k-keycap">F</kbd>
-            <kbd className="k-keycap">J</kbd>
-            <kbd className="k-keycap">K</kbd>
+            <kbd className="kf-keycap">SPC</kbd>
+            <kbd className="kf-keycap">D</kbd>
+            <kbd className="kf-keycap">F</kbd>
+            <kbd className="kf-keycap">J</kbd>
+            <kbd className="kf-keycap">K</kbd>
             <span>on the pulse · Current</span>
             <span className="tabular" style={{ color: 'var(--ink)' }}>
               {currentOffsetMs >= 0 ? `+${currentOffsetMs}` : currentOffsetMs} ms
@@ -147,37 +145,36 @@ export function OffsetWizard({ currentOffsetMs, onApplyOffset }: OffsetWizardPro
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-          <span className="k-badge tabular">{running ? `BEAT #${beatCount}` : 'STANDBY'}</span>
+          <span className="kf-badge tabular">{running ? `Beat #${beatCount}` : 'Standby'}</span>
           <span
-            className="k-dot"
+            className={beatFlash ? 'kf-dot kf-dot--accent' : 'kf-dot'}
             aria-hidden="true"
-            style={{ width: 10, height: 10, background: beatFlash ? 'var(--ink)' : 'var(--hair)' }}
+            style={{ width: 9, height: 9 }}
           />
         </div>
       </div>
 
-      {/* Real-time visual beat-pulse bar */}
-      <div className="osc-beat-bar" aria-hidden="true">
-        <div ref={beatBarFillRef} className="osc-beat-fill" style={{ width: '0%' }} />
+      <div className="kf-cal-pulse-track" aria-hidden="true">
+        <div ref={beatBarFillRef} className="kf-cal-pulse-fill" style={{ width: '0%' }} />
       </div>
 
-      {/* Signed ms error oscilloscope ruler (-150ms ... 0 ... +150ms) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div className="osc-track">
+        <div className="kf-cal-ruler">
           {deltas.map((d, idx) => {
             const leftPct = ((Math.max(-RANGE_MS, Math.min(RANGE_MS, d)) + RANGE_MS) / (RANGE_MS * 2)) * 100;
-            const tone = Math.abs(d) <= 22 ? 'var(--ink)' : Math.abs(d) <= 55 ? 'var(--cyan)' : 'var(--call)';
+            const tone = Math.abs(d) <= 22 ? 'var(--ink)' : Math.abs(d) <= 55 ? 'var(--cyan)' : 'var(--accent)';
             return (
               <span
                 key={`${idx}-${d}`}
                 style={{
                   position: 'absolute',
-                  top: 3,
-                  bottom: 3,
+                  top: 4,
+                  bottom: 4,
                   width: 2,
                   marginLeft: -1,
                   left: `${leftPct}%`,
                   background: tone,
+                  borderRadius: 1,
                 }}
               />
             );
@@ -194,12 +191,12 @@ export function OffsetWizard({ currentOffsetMs, onApplyOffset }: OffsetWizardPro
                 height: 0,
                 borderLeft: '4px solid transparent',
                 borderRight: '4px solid transparent',
-                borderTop: '5px solid var(--call)',
+                borderTop: '5px solid var(--accent)',
               }}
             />
           )}
         </div>
-        <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--dim)' }}>
+        <div className="kf-cal-ticks tabular">
           <span>-150ms</span>
           <span>-75</span>
           <span style={{ color: 'var(--ink)' }}>0ms</span>
@@ -208,18 +205,18 @@ export function OffsetWizard({ currentOffsetMs, onApplyOffset }: OffsetWizardPro
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      <div className="kf-cal-foot">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {!running ? (
-            <button type="button" className="k-plate" onClick={start}>
+            <button type="button" className="kf-btn-primary" onClick={start}>
               Start Metronome
             </button>
           ) : (
             <>
-              <button type="button" className="k-btn" onClick={handleTap}>
+              <button type="button" className="kf-btn" onClick={handleTap}>
                 Tap Beat ({deltas.length}/12)
               </button>
-              <button type="button" className="k-btn" onClick={stop}>
+              <button type="button" className="kf-btn" onClick={stop}>
                 Stop
               </button>
             </>
@@ -227,7 +224,7 @@ export function OffsetWizard({ currentOffsetMs, onApplyOffset }: OffsetWizardPro
           {deltas.length >= 4 && (
             <button
               type="button"
-              className="k-plate"
+              className="kf-btn kf-btn--accent"
               onClick={() => { onApplyOffset(recommended); stop(); }}
             >
               Apply Offset ({recommended >= 0 ? `+${recommended}` : recommended} ms)
@@ -235,10 +232,10 @@ export function OffsetWizard({ currentOffsetMs, onApplyOffset }: OffsetWizardPro
           )}
         </div>
 
-        <div className="tabular" style={{ display: 'flex', gap: 14, fontSize: 11.5, color: 'var(--soft)' }}>
-          <span>TAPS <strong style={{ color: 'var(--ink)' }}>{deltas.length}/12</strong></span>
-          <span>MEAN <strong style={{ color: 'var(--ink)' }}>{deltas.length > 0 ? `${mean >= 0 ? `+${mean}` : mean} ms` : '--'}</strong></span>
-          <span>STDEV <strong style={{ color: 'var(--ink)' }}>{deltas.length > 1 ? `${stdev.toFixed(1)} ms` : '--'}</strong></span>
+        <div className="kf-cal-stats tabular">
+          <span>Taps <strong style={{ color: 'var(--ink)' }}>{deltas.length}/12</strong></span>
+          <span>Mean <strong style={{ color: 'var(--ink)' }}>{deltas.length > 0 ? `${mean >= 0 ? `+${mean}` : mean} ms` : '--'}</strong></span>
+          <span>Stdev <strong style={{ color: 'var(--ink)' }}>{deltas.length > 1 ? `${stdev.toFixed(1)} ms` : '--'}</strong></span>
         </div>
       </div>
     </section>

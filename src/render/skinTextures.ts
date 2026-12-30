@@ -19,6 +19,7 @@ export interface SkinTexturePack {
   receptor: Texture;
   receptorActive: Texture;
   keyBeam: Texture;
+  hitCircleCore: Texture;
   hitCircle: Texture;
   hitCircleOverlay: Texture;
   approachRing: Texture;
@@ -59,6 +60,7 @@ export function createSkinTexturePack(skin: SkinConfig, dpr = window.devicePixel
     receptor: track(buildReceptorTexture(skin.shape === 'bar', skin.colors.receptorRim, false, scale)),
     receptorActive: track(buildReceptorTexture(skin.shape === 'bar', skin.colors.receptorActive, true, scale)),
     keyBeam: track(buildKeyBeamTexture(scale)),
+    hitCircleCore: track(buildCircleTexture('core', scale)),
     hitCircle: track(buildCircleTexture('fill', scale)),
     hitCircleOverlay: track(buildCircleTexture('overlay', scale)),
     approachRing: track(buildCircleTexture('approach', scale)),

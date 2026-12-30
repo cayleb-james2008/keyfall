@@ -1,105 +1,50 @@
-@font-face {
-  font-family: 'Archivo';
-  src: url('/fonts/Archivo.woff2') format('woff2');
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Saira';
-  src: url('/fonts/Saira.woff2') format('woff2');
-  font-weight: 100 900;
-  font-stretch: 50% 125%;
-  font-display: swap;
-  ascent-override: 84%;
-  descent-override: 22%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: 'Share Tech Mono';
-  src: url('/fonts/share-tech-mono-latin-400-normal.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Geist';
-  src: url('/fonts/geist-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-}
+/* Keyfall — Anechoic Mastering-Room & Japanese Arcade Hardware Tokens */
 
 :root {
   color-scheme: dark;
 
-  /* Core pure-black instrumentation ground & surfaces */
-  --bg-ground: #000000;
-  --bg-surface: #060708;
-  --bg-elevated: #0b0c0e;
-  --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-select: rgba(255, 255, 255, 0.055);
+  /* Grounds & matte hardware surfaces */
+  --bg: #050507;
+  --surface: #0C0C10;
+  --surface-raised: #14141A;
+  --surface-glass: rgba(12, 12, 16, 0.82);
 
-  /* Monochrome ink & drafting hairlines */
-  --ink: #f4f4f2;
-  --soft: #b4bbc1;
-  --dim: #7e848c;
-  --hair: rgba(255, 255, 255, 0.14);
-  --rule: rgba(255, 255, 255, 0.28);
-  --rule-strong: rgba(255, 255, 255, 0.56);
+  /* Warm bone ink hierarchy */
+  --ink: #F4F2ED;
+  --ink-2: #9A9893;
+  --ink-3: #54534F;
 
-  /* Surgical semantic signals ONLY */
-  --call: #ff6a2b;
-  --up: #37b87c;
-  --down: #f0505b;
-  --cyan: #38bdf8;
+  /* Structural hairlines */
+  --hairline: rgba(244, 242, 237, 0.10);
+  --hairline-strong: rgba(244, 242, 237, 0.22);
 
-  /* Grade telemetry colors */
-  --grade-ss: #f4f4f2;
-  --grade-s: #38bdf8;
-  --grade-a: #37b87c;
-  --grade-b: #ff6a2b;
-  --grade-c: #b4bbc1;
-  --grade-d: #f0505b;
+  /* Instrument accents */
+  --accent: #FF3D2E;
+  --accent-soft: rgba(255, 61, 46, 0.14);
+  --cyan: #38BDF8;
+  --cyan-soft: rgba(56, 189, 248, 0.14);
+  --ok: #22C55E;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.14);
 
-  /* Font families */
-  --font-wide: 'Archivo', system-ui, -apple-system, sans-serif;
-  --font-figure: 'Saira', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, monospace;
-  --font-sans: 'Geist', 'Archivo', system-ui, -apple-system, sans-serif;
+  /* Grade palette */
+  --grade-ss: #F4F2ED;
+  --grade-s: #38BDF8;
+  --grade-a: #22C55E;
+  --grade-b: #F59E0B;
+  --grade-c: #FB923C;
+  --grade-d: #FF3D2E;
 
-  /* Zero-radius drafting geometry */
-  --radius-0: 0px;
-  --radius-micro: 1px;
-  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
+  /* Geometry */
+  --radius: 4px;
+  --radius-sm: 2px;
 
-  /* Shell geometry */
-  --topbar-height: 58px;
-  --rail-left-width: 336px;
-  --rail-right-width: 368px;
+  /* Typography */
+  --font-display: 'Space Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
-  /* Compatibility aliases mapped to pure Kairos tokens */
-  --bg-obsidian: var(--bg-ground);
-  --bg-elevated-legacy: var(--bg-elevated);
-  --bg-panel: var(--bg-surface);
-  --bg-panel-solid: #050608;
-  --bg-active: var(--bg-select);
-  --border-hairline: var(--hair);
-  --border-strong: var(--rule);
-  --border-cyan: var(--cyan);
-  --text-primary: var(--ink);
-  --text-secondary: var(--soft);
-  --text-muted: var(--dim);
-  --accent-cyan: var(--cyan);
-  --accent-cyan-bright: var(--ink);
-  --accent-amber: var(--call);
-  --accent-amber-soft: rgba(255, 106, 43, 0.14);
-  --accent-emerald: var(--up);
-  --accent-rose: var(--down);
-  --font-display: var(--font-wide);
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-pill: 0px;
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-snappy: cubic-bezier(0.2, 0, 0, 1);
 }

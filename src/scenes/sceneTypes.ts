@@ -1,79 +1,46 @@
-export type StageLookId = 'topography' | 'orbit' | 'synapse';
+import type { AudioSpectrum } from '../audio/audioEngine';
 
-export interface SceneSongData {
-  title: string;
-  artist: string;
+export interface PreviewManiaNote {
+  timeMs: number;
+  lane: number;
+  endTimeMs?: number | null;
+}
+
+export interface PreviewStdPoint {
+  timeMs: number;
+  x: number;
+  y: number;
+  isSlider: boolean;
+}
+
+export interface PreviewBeatmapData {
+  mode: 'mania' | 'std';
   bpm: number;
   durationMs: number;
   npsBins: number[];
   peakNps: number;
-  peakTimeMs: number;
-  lnPercent: number;
-  objectCount: number;
-  mode: 'mania' | 'std';
-  starRating: number;
-  difficultyName: string;
-  laneWeights?: [number, number, number, number];
+  maniaNotes?: PreviewManiaNote[];
+  stdPoints?: PreviewStdPoint[];
 }
 
-export interface AudioSnapshot {
-  bass: number;
-  mid: number;
-  high: number;
-  bins: Uint8Array;
-  playing: boolean;
-  timeSec: number;
+export interface SoundfieldStageProps {
+  data: PreviewBeatmapData | null;
+  previewTimeMs?: number;
+  reduceMotion?: boolean;
+  className?: string;
 }
 
-export type CalloutVariant = 'summit' | 'inverted' | 'subtle' | 'node' | 'axis';
-export type CalloutAccent = 'bone' | 'ember' | 'cyan' | 'emerald' | 'coral';
-
-export interface SceneCallout {
-  id: string;
-  x: number;
-  y: number;
-  label: string;
-  sublabel?: string;
-  variant: CalloutVariant;
-  align?: 'left' | 'center' | 'right';
-  accent?: CalloutAccent;
-  visible: boolean;
-}
-
-export interface StageBounds {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  width: number;
-  height: number;
-  cx: number;
-  cy: number;
-}
-
-export interface SceneFrameState {
-  timeSec: number;
-  dt: number;
+export interface StageFrameContext {
   width: number;
   height: number;
   dpr: number;
+  dt: number;
+  elapsedSec: number;
+  clockMs: number;
   reduceMotion: boolean;
-  audio: AudioSnapshot;
-  bounds: StageBounds;
-}
-
-export interface SceneRenderer {
-  readonly id: StageLookId;
-  setSong(song: SceneSongData | null): void;
-  resize(width: number, height: number, dpr: number): void;
-  render(ctx: CanvasRenderingContext2D, frame: SceneFrameState): void;
-  getCallouts(): readonly SceneCallout[];
-  dispose(): void;
-}
-
-export interface StageBackdropCanvasProps {
-  look: StageLookId;
-  song: SceneSongData | null;
-  reduceMotion?: boolean;
-  className?: string;
+  audio: AudioSpectrum;
+  bpm: number;
+  beatPhase: number;
+  beatPulse: number;
+  localDensity: number;
 }

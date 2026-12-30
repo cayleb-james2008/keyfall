@@ -2,7 +2,7 @@ import type { Graphics, Sprite } from 'pixi.js';
 import type { ManiaNote, TimingPoint } from '../types/beatmap';
 import type { GameSnapshot } from '../types/replay';
 import type { SkinConfig } from '../types/skin';
-import { clamp, hexToNumber, KAIROS_CYAN, KAIROS_EMBER, KAIROS_INK } from './colorUtils';
+import { clamp, hexToNumber, KF_HIGHWAY, KF_INK } from './colorUtils';
 import type { ParticleSystem } from './particleSystem';
 import type { SkinTexturePack } from './skinTextures';
 
@@ -27,6 +27,7 @@ export interface ManiaRenderFrame {
   scrollPosFn: (timeMs: number) => number;
   dtSeconds: number;
   bassEnergy?: number;
+  midEnergy?: number;
   hidden?: boolean;
   timingPoints?: readonly TimingPoint[];
   bpm?: number;
@@ -70,39 +71,23 @@ export function drawManiaHighwayFrame(
   const x0 = stageX;
   const x1 = x0 + stageW;
 
-  // Pitch-black #040507 lane core.
-  g.rect(x0, 0, stageW, height).fill({ color: 0x040507, alpha: 0.94 });
+  // Clean obsidian #07070A highway surface.
+  g.rect(x0, 0, stageW, height).fill({ color: KF_HIGHWAY, alpha: 0.94 });
 
-  // Ultra-faint inner column hairlines.
+  // Faint inner column guides.
   for (let i = 1; i < 4; i++) {
     const lx = x0 + i * laneW + 0.5;
-    g.moveTo(lx, 0).lineTo(lx, height).stroke({ width: 1, color: KAIROS_INK, alpha: 0.07 });
+    g.moveTo(lx, 0).lineTo(lx, height).stroke({ width: 1, color: KF_INK, alpha: 0.06 });
   }
 
-  // Crisp horizontal strike-line receptor rail + external datum wings.
+  // Crisp subtle horizontal strike-line across the receptor plane.
   const ry = Math.round(receptorY) + 0.5;
-  g.moveTo(x0, ry).lineTo(x1, ry).stroke({ width: 1, color: KAIROS_INK, alpha: 0.3 });
-  g.moveTo(x0 - 8, ry).lineTo(x0, ry).stroke({ width: 1.5, color: KAIROS_INK, alpha: 0.72 });
-  g.moveTo(x1, ry).lineTo(x1 + 8, ry).stroke({ width: 1.5, color: KAIROS_INK, alpha: 0.72 });
+  g.moveTo(x0 + 1, ry).lineTo(x1 - 1, ry).stroke({ width: 1, color: KF_INK, alpha: 0.24 });
 
-  // Crisp 1px side rails flanking the highway.
-  const railCol = pulse > 0.48 ? KAIROS_EMBER : pulse > 0.2 ? KAIROS_CYAN : KAIROS_INK;
-  const railAlpha = 0.28 + pulse * 0.36;
-  g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1, color: railCol, alpha: railAlpha });
-  g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1, color: railCol, alpha: railAlpha });
-
-  // Bright pure-white L-shaped corner brackets at top & bottom of the highway.
-  const bLen = 18;
-  const topY = 8;
-  const botY = height - 8;
-  g.rect(x0 - 1, topY, bLen, 2).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x0 - 1, topY, 2, bLen).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x1 - bLen + 1, topY, bLen, 2).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x1 - 1, topY, 2, bLen).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x0 - 1, botY - 2, bLen, 2).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x0 - 1, botY - bLen, 2, bLen).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x1 - bLen + 1, botY - 2, bLen, 2).fill({ color: KAIROS_INK, alpha: 0.94 });
-  g.rect(x1 - 1, botY - bLen, 2, bLen).fill({ color: KAIROS_INK, alpha: 0.94 });
+  // Subtle 1px warm-stone side rails (rgba(244,242,237,0.16) idle, gently breathing with bass).
+  const railAlpha = clamp(0.16 + pulse * 0.14, 0.16, 0.32);
+  g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
+  g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
 }
 
 export function drawManiaLaneCover(
@@ -117,9 +102,9 @@ export function drawManiaLaneCover(
   if (laneCoverPct <= 0) return;
   const ch = Math.round(height * clamp(laneCoverPct / 100, 0, 0.65));
   const cy = upscroll ? height - ch : 0;
-  g.rect(stageX, cy, stageW, ch).fill({ color: 0x040507, alpha: 0.97 });
+  g.rect(stageX, cy, stageW, ch).fill({ color: KF_HIGHWAY, alpha: 0.97 });
   const edgeY = upscroll ? cy : ch;
-  g.moveTo(stageX, edgeY).lineTo(stageX + stageW, edgeY).stroke({ width: 1.5, color: KAIROS_INK, alpha: 0.5 });
+  g.moveTo(stageX, edgeY).lineTo(stageX + stageW, edgeY).stroke({ width: 1.5, color: KF_INK, alpha: 0.36 });
 }
 
 export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
@@ -128,7 +113,8 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
   for (let i = 0; i < bodyPool.length; i++) bodyPool[i].visible = false;
   for (let i = 0; i < capPool.length; i++) capPool[i].visible = false;
 
-  const maxNoteW = Math.round(laneW * (skin.shape === 'bar' ? 0.86 : 0.78));
+  const maxAllowedW = Math.round(laneW * 0.86);
+  const maxNoteW = Math.min(maxAllowedW, Math.round(laneW * (skin.shape === 'bar' ? 0.86 : 0.78)));
   const noteH = skin.shape === 'bar' ? Math.max(16, Math.round(laneW * 0.3 * skin.noteHeightRatio)) : maxNoteW;
   const pastLimitPx = recH * 0.55;
 
@@ -186,8 +172,8 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
       sp.tint = isCustom ? hexToNumber(skin.colors.lanes[lane]) : 0xffffff;
       if (isCustom) {
         const fit = Math.min(maxNoteW / Math.max(1, sp.texture.width), noteH / Math.max(1, sp.texture.height));
-        sp.width = Math.round(sp.texture.width * fit);
-        sp.height = Math.round(sp.texture.height * fit);
+        sp.width = Math.min(maxAllowedW, Math.round(sp.texture.width * fit));
+        sp.height = Math.min(maxAllowedW, Math.round(sp.texture.height * fit));
       } else {
         sp.width = maxNoteW;
         sp.height = noteH;

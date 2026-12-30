@@ -19,9 +19,9 @@ interface AiMapModalProps {
 type TabId = 'url' | 'upload' | 'osz';
 
 const TABS: ReadonlyArray<{ id: TabId; label: string }> = [
-  { id: 'url', label: 'LINK' },
-  { id: 'upload', label: 'UPLOAD' },
-  { id: 'osz', label: '.OSZ' },
+  { id: 'url', label: 'Link' },
+  { id: 'upload', label: 'Upload' },
+  { id: 'osz', label: '.osz' },
 ];
 
 const formatElapsed = (sec: number) =>
@@ -71,7 +71,11 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
     setTab(next);
     setDragActive(false);
     setError(null);
-    if (!busy) { setJobEvent(null); setCompletedSongId(null); setElapsedSec(0); }
+    if (!busy) {
+      setJobEvent(null);
+      setCompletedSongId(null);
+      setElapsedSec(0);
+    }
   };
 
   const toggleDiff = (d: string) =>
@@ -82,11 +86,26 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
     cleanupSseRef.current = subscribeJobEvents(
       jobId,
       (ev) => {
-        if (ev.error) { setBusy(false); setJobEvent(null); setError(ev.error); }
-        else if (ev.done) { setBusy(false); setError(null); setJobEvent(ev); setCompletedSongId(ev.songId ?? null); onSongAdded(ev.songId); }
-        else { setError(null); setJobEvent(ev); }
+        if (ev.error) {
+          setBusy(false);
+          setJobEvent(null);
+          setError(ev.error);
+        } else if (ev.done) {
+          setBusy(false);
+          setError(null);
+          setJobEvent(ev);
+          setCompletedSongId(ev.songId ?? null);
+          onSongAdded(ev.songId);
+        } else {
+          setError(null);
+          setJobEvent(ev);
+        }
       },
-      (err) => { setBusy(false); setJobEvent(null); setError(err.message); }
+      (err) => {
+        setBusy(false);
+        setJobEvent(null);
+        setError(err.message);
+      }
     );
   };
 
@@ -138,18 +157,18 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
       aria-labelledby="ai-map-modal-title"
       onCancel={(e) => { e.preventDefault(); onClose(); }}
     >
-      <div className="k-head" style={{ margin: '16px 20px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="ai-map-modal-title" className="modal-title">AI Map Studio</h2>
-          <small>BEATMAP SYNTHESIS</small>
+      <div className="kf-modal-head">
+        <div className="kf-modal-head-copy">
+          <h2 id="ai-map-modal-title" className="kf-modal-title">AI Map Studio</h2>
+          <span className="kf-modal-sub">Beatmap Synthesis</span>
         </div>
-        <button type="button" className="k-btn k-btn--sm k-btn--ghost" onClick={onClose} aria-label="Close AI Map Studio">
-          <X size={15} strokeWidth={1.5} aria-hidden="true" />
+        <button type="button" className="kf-btn kf-btn--sm kf-btn--ghost" onClick={onClose} aria-label="Close AI Map Studio">
+          <X size={15} strokeWidth={1.6} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="modal-body">
-        <div className="tabs-bar" role="tablist" aria-label="Song source">
+      <div className="kf-modal-body">
+        <div className="kf-seg" role="tablist" aria-label="Song source" style={{ width: 'fit-content' }}>
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -157,7 +176,7 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
               role="tab"
               aria-selected={tab === item.id}
               data-testid={`ai-tab-${item.id}`}
-              className="tab-btn"
+              className="kf-seg-item"
               onClick={() => switchTab(item.id)}
             >
               {item.label}
@@ -166,12 +185,12 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
         </div>
 
         {tab === 'url' && (
-          <div className="field-group">
-            <label htmlFor="ai-url-input" className="field-label">YouTube or SoundCloud URL</label>
+          <div className="kf-field">
+            <label htmlFor="ai-url-input" className="kf-field-label">YouTube or SoundCloud URL</label>
             <input
               id="ai-url-input"
               type="url"
-              className="k-input"
+              className="kf-input"
               placeholder="https://soundcloud.com/artist/track or https://youtube.com/watch?v=..."
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -180,14 +199,13 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
         )}
 
         {(tab === 'upload' || tab === 'osz') && (
-          <div className="field-group">
-            <label htmlFor={tab === 'upload' ? 'ai-audio-file' : 'ai-osz-file'} className="field-label">
+          <div className="kf-field">
+            <label htmlFor={tab === 'upload' ? 'ai-audio-file' : 'ai-osz-file'} className="kf-field-label">
               {tab === 'upload' ? 'Audio File (MP3 / OGG / WAV / FLAC / M4A, up to 50 MB)' : 'Beatmap Archive (.osz)'}
             </label>
             <div
-              className="k-void dropzone"
+              className="kf-dropzone"
               data-active={dragActive}
-              style={{ position: 'relative', minHeight: 96 }}
               onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
               onDragLeave={() => setDragActive(false)}
               onDrop={(e) => {
@@ -203,20 +221,20 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
                 type="file"
                 accept={tab === 'upload' ? 'audio/*,.mp3,.ogg,.wav,.flac,.m4a' : '.osz,application/zip'}
                 style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }}
+                onFocus={() => setDragActive(true)}
+                onBlur={() => setDragActive(false)}
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
                   if (tab === 'upload') setAudioFile(f);
                   else setOszFile(f);
                 }}
               />
-              <div className="k-void-inner" style={{ pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <strong style={{ color: 'var(--ink)', fontSize: 12, letterSpacing: '0.04em' }}>
-                  {activeFile ? activeFile.name : tab === 'upload' ? 'DROP AUDIO FILE OR CLICK TO SELECT' : 'DROP .OSZ ARCHIVE OR CLICK TO SELECT'}
-                </strong>
-                <span className="tabular" style={{ fontSize: 11, color: 'var(--dim)' }}>
-                  {activeFile ? `${formatSize(activeFile.size)} · READY` : 'LOCAL PIPELINE · ZERO CLOUD UPLOAD'}
-                </span>
-              </div>
+              <strong style={{ pointerEvents: 'none', color: 'var(--ink)', fontSize: 13, fontWeight: 600 }}>
+                {activeFile ? activeFile.name : tab === 'upload' ? 'Drop audio file or click to browse' : 'Drop .osz archive or click to browse'}
+              </strong>
+              <span className="tabular" style={{ pointerEvents: 'none', fontSize: 11, color: 'var(--ink-2)' }}>
+                {activeFile ? `${formatSize(activeFile.size)} · Ready` : 'Local pipeline · Zero cloud upload'}
+              </span>
             </div>
           </div>
         )}
@@ -235,35 +253,42 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
         )}
 
         {jobEvent && !error && (
-          <div className="progress-card" role="status" aria-live="polite" data-testid="ai-progress">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span className="k-badge k-badge--cyan">{jobEvent.stage.toUpperCase()}</span>
-              <span className="tabular" style={{ fontSize: 12, color: 'var(--ink)' }}>
+          <div className="kf-progress-box" role="status" aria-live="polite" data-testid="ai-progress">
+            <div className="kf-progress-head">
+              <span className={jobEvent.done ? 'kf-badge kf-badge--ok' : 'kf-badge kf-badge--cyan'}>
+                {jobEvent.stage}
+              </span>
+              <span className="tabular" style={{ color: 'var(--ink)' }}>
                 {pct}% · {formatElapsed(elapsedSec)}
               </span>
             </div>
-            <div className="progress-bar-track" aria-hidden="true">
-              <div className="progress-bar-fill" style={{ width: `${Math.max(2, pct)}%` }} />
+            <div className="kf-progress-track" aria-hidden="true">
+              <div className="kf-progress-fill" style={{ width: `${Math.max(2, pct)}%` }} />
             </div>
-            <div style={{ fontSize: 12, color: 'var(--soft)' }}>{jobEvent.message}</div>
+            <div className="kf-progress-msg">{jobEvent.message}</div>
           </div>
         )}
 
         {error && (
-          <div className="error-banner" role="alert">
+          <div className="kf-error" role="alert">
             {error}
           </div>
         )}
       </div>
 
-      <div className="modal-footer">
+      <div className="kf-modal-foot">
         {completedSongId && (
-          <button type="button" className="k-plate" data-testid="ai-jump-song" onClick={() => { onSongAdded(completedSongId); onClose(); }}>
-            JUMP TO SONG
+          <button
+            type="button"
+            className="kf-btn-primary"
+            data-testid="ai-jump-song"
+            onClick={() => { onSongAdded(completedSongId); onClose(); }}
+          >
+            Jump to Song
           </button>
         )}
-        <button type="button" className="k-btn" onClick={onClose}>Close</button>
-        <button type="button" className={completedSongId ? 'k-btn' : 'k-plate'} disabled={busy} onClick={handleSubmit}>
+        <button type="button" className="kf-btn" onClick={onClose}>Close</button>
+        <button type="button" className={completedSongId ? 'kf-btn' : 'kf-btn-primary'} disabled={busy} onClick={handleSubmit}>
           {busy ? 'Generating...' : tab === 'osz' ? 'Import .osz' : 'Generate Beatmap'}
         </button>
       </div>

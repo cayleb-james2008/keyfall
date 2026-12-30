@@ -1,15 +1,15 @@
 const MODE_OPTIONS: ReadonlyArray<{ id: 'mania' | 'std' | 'both'; label: string }> = [
   { id: 'mania', label: '4K' },
-  { id: 'std', label: 'STD' },
-  { id: 'both', label: 'BOTH' },
+  { id: 'std', label: 'Std' },
+  { id: 'both', label: 'Both' },
 ];
 
 const DIFF_OPTIONS = ['Normal', 'Hard', 'Expert'] as const;
 const STYLE_PRESETS = ['Balanced', 'Chordjack', 'Jumpstream', 'Tech / LN', 'Pure Rice'] as const;
 
 const ENGINE_OPTIONS: ReadonlyArray<{ id: 'neural' | 'dsp'; label: string; hint: string }> = [
-  { id: 'neural', label: 'MAPPERATORINATOR ROCM', hint: 'GPU' },
-  { id: 'dsp', label: 'FAST DSP', hint: '<3S' },
+  { id: 'neural', label: 'Mapperatorinator ROCm', hint: 'GPU' },
+  { id: 'dsp', label: 'Fast DSP', hint: '<3s' },
 ];
 
 interface AiMapOptionsProps {
@@ -34,17 +34,17 @@ export function AiMapOptions({
   onStylePreset,
 }: AiMapOptionsProps) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
-      <div className="field-group">
-        <span className="field-label">Mode</span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }} role="group" aria-label="Target mode">
+    <div className="kf-field-grid-2">
+      <div className="kf-field">
+        <span className="kf-field-label">Mode</span>
+        <div className="kf-seg kf-seg--full" role="group" aria-label="Target mode">
           {MODE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
               aria-pressed={targetMode === opt.id}
               data-testid={`ai-mode-${opt.id}`}
-              className="k-btn k-btn--sm"
+              className="kf-seg-item"
               onClick={() => onTargetMode(opt.id)}
             >
               {opt.label}
@@ -53,34 +53,38 @@ export function AiMapOptions({
         </div>
       </div>
 
-      <div className="field-group">
-        <span className="field-label">Difficulties</span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }} role="group" aria-label="Difficulties">
-          {DIFF_OPTIONS.map((diff) => (
-            <button
-              key={diff}
-              type="button"
-              aria-pressed={difficulties.includes(diff)}
-              data-testid={`ai-diff-${diff.toLowerCase()}`}
-              className="k-btn k-btn--sm"
-              onClick={() => onToggleDiff(diff)}
-            >
-              {diff}
-            </button>
-          ))}
+      <div className="kf-field">
+        <span className="kf-field-label">Difficulties</span>
+        <div className="kf-seg kf-seg--full" role="group" aria-label="Difficulties">
+          {DIFF_OPTIONS.map((diff) => {
+            const selected = difficulties.includes(diff);
+            return (
+              <button
+                key={diff}
+                type="button"
+                aria-pressed={selected}
+                data-testid={`ai-diff-${diff.toLowerCase()}`}
+                className="kf-seg-item"
+                onClick={() => onToggleDiff(diff)}
+              >
+                <span className={selected ? 'kf-dot kf-dot--accent' : 'kf-dot'} aria-hidden="true" />
+                <span>{diff}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="field-group" style={{ gridColumn: '1 / -1' }}>
-        <span className="field-label">4K Style</span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }} role="group" aria-label="4K style preset">
+      <div className="kf-field kf-field-span-2">
+        <span className="kf-field-label">4K Style</span>
+        <div className="kf-seg" style={{ width: '100%', flexWrap: 'wrap' }} role="group" aria-label="4K style preset">
           {STYLE_PRESETS.map((preset) => (
             <button
               key={preset}
               type="button"
               aria-pressed={stylePreset === preset}
               disabled={targetMode === 'std'}
-              className="k-btn k-btn--sm"
+              className="kf-seg-item"
               style={{ flex: '1 1 auto' }}
               onClick={() => onStylePreset(preset)}
             >
@@ -90,9 +94,9 @@ export function AiMapOptions({
         </div>
       </div>
 
-      <div className="field-group" style={{ gridColumn: '1 / -1' }}>
-        <span className="field-label">Engine</span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }} role="group" aria-label="Mapping engine">
+      <div className="kf-field kf-field-span-2">
+        <span className="kf-field-label">Engine</span>
+        <div className="kf-seg kf-seg--full" role="group" aria-label="Mapping engine">
           {ENGINE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -100,12 +104,14 @@ export function AiMapOptions({
               aria-pressed={engine === opt.id}
               data-engine={opt.id}
               data-testid={`ai-engine-${opt.id}`}
-              className="k-btn"
-              style={{ justifyContent: 'space-between' }}
+              className="kf-seg-item"
+              style={{ height: 32, justifyContent: 'space-between', padding: '0 12px' }}
               onClick={() => onEngine(opt.id)}
             >
               <span>{opt.label}</span>
-              <span className="tabular" style={{ fontSize: 10, opacity: 0.72 }}>{opt.hint}</span>
+              <span className="tabular" style={{ fontSize: 10, color: engine === opt.id ? 'var(--accent)' : 'var(--ink-3)' }}>
+                {opt.hint}
+              </span>
             </button>
           ))}
         </div>

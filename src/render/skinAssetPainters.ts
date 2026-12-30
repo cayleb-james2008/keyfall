@@ -7,24 +7,24 @@ export function buildLnBodyTexture(main: string, accent: string, scale: number):
   const [c, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
   ctx.scale(scale, scale);
 
+  // Glowing core-beam LN tail with luminous center filament and soft outer edge.
   const g = ctx.createLinearGradient(0, 0, w, 0);
   g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(0.12, accent);
-  g.addColorStop(0.18, main);
-  g.addColorStop(0.38, `${accent}AA`);
+  g.addColorStop(0.14, `${accent}AA`);
+  g.addColorStop(0.22, main);
+  g.addColorStop(0.38, `${main}CC`);
   g.addColorStop(0.47, '#FFFFFF');
   g.addColorStop(0.53, '#FFFFFF');
-  g.addColorStop(0.62, `${accent}AA`);
-  g.addColorStop(0.82, main);
-  g.addColorStop(0.88, accent);
+  g.addColorStop(0.62, `${main}CC`);
+  g.addColorStop(0.78, main);
+  g.addColorStop(0.86, `${accent}AA`);
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Razor-sharp inner outer-edge rails for unmistakable LN lane alignment.
-  ctx.fillStyle = 'rgba(255,255,255,0.68)';
-  ctx.fillRect(11, 0, 2, h);
-  ctx.fillRect(w - 13, 0, 2, h);
+  ctx.fillStyle = 'rgba(244,242,237,0.58)';
+  ctx.fillRect(14, 0, 1.5, h);
+  ctx.fillRect(w - 15.5, 0, 1.5, h);
   return Texture.from(c);
 }
 
@@ -39,14 +39,14 @@ export function buildLnCapTexture(main: string, accent: string, scale: number): 
   g.addColorStop(0.35, main);
   g.addColorStop(1, accent);
 
-  bevelRectPath(ctx, 10, 4, w - 20, h - 8, 3);
+  bevelRectPath(ctx, 10, 4, w - 20, h - 8, 3.5);
   ctx.fillStyle = g;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(244,244,242,0.95)';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = 'rgba(244,242,237,0.92)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
   ctx.fillRect(18, 6.5, w - 36, 2);
   return Texture.from(c);
 }
@@ -61,29 +61,36 @@ export function buildReceptorTexture(isBar: boolean, stroke: string, active: boo
     const pad = 4;
     const bw = w - pad * 2;
     const bh = h - pad * 2;
-    const bevel = 3.5;
+    const bevel = 4;
 
-    // Symmetric machined housing identical across all 4 lanes (D, F, J, K).
+    // Symmetric metallic receptor housing identical across all 4 lanes.
     bevelRectPath(ctx, pad, pad, bw, bh, bevel);
-    ctx.fillStyle = active ? `${stroke}52` : 'rgba(4,5,7,0.9)';
+    const bed = ctx.createLinearGradient(0, pad, 0, pad + bh);
+    if (active) {
+      bed.addColorStop(0, `${stroke}78`);
+      bed.addColorStop(0.5, `${stroke}42`);
+      bed.addColorStop(1, `${stroke}68`);
+    } else {
+      bed.addColorStop(0, 'rgba(20,20,26,0.92)');
+      bed.addColorStop(0.5, 'rgba(7,7,10,0.94)');
+      bed.addColorStop(1, 'rgba(14,14,20,0.92)');
+    }
+    ctx.fillStyle = bed;
     ctx.fill();
 
-    // Precision inner top specular lip.
-    ctx.fillStyle = active ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.16)';
+    // Machined metallic top inner sheen.
+    ctx.fillStyle = active ? 'rgba(255,255,255,0.84)' : 'rgba(244,242,237,0.18)';
     ctx.fillRect(pad + bevel + 2, pad + 2, bw - (bevel + 2) * 2, active ? 2.5 : 1.5);
 
-    // Exact center horizontal strike hairline + inward calibration ticks.
+    // Subtle centered horizontal strike line.
     const cy = h / 2;
-    ctx.fillStyle = active ? '#FFFFFF' : 'rgba(244,244,242,0.34)';
-    ctx.fillRect(pad + 5, cy - (active ? 1.5 : 0.75), bw - 10, active ? 3 : 1.5);
-    ctx.fillStyle = active ? '#FFFFFF' : stroke;
-    ctx.fillRect(pad + 5, cy - 5, 2, 10);
-    ctx.fillRect(w - pad - 7, cy - 5, 2, 10);
+    ctx.fillStyle = active ? '#FFFFFF' : 'rgba(244,242,237,0.28)';
+    ctx.fillRect(pad + 6, cy - (active ? 1.5 : 0.75), bw - 12, active ? 3 : 1.5);
 
-    // Uniform symmetric outer bevel rim.
+    // Symmetric beveled metallic rim.
     bevelRectPath(ctx, pad + 1, pad + 1, bw - 2, bh - 2, bevel);
     ctx.strokeStyle = active ? '#FFFFFF' : stroke;
-    ctx.lineWidth = active ? 2.8 : 2.2;
+    ctx.lineWidth = active ? 2.8 : 2;
     ctx.stroke();
     return Texture.from(c);
   }
@@ -96,23 +103,19 @@ export function buildReceptorTexture(isBar: boolean, stroke: string, active: boo
 
   ctx.beginPath();
   ctx.arc(cx, cx, r, 0, Math.PI * 2);
-  ctx.fillStyle = active ? `${stroke}48` : 'rgba(4,5,7,0.78)';
+  ctx.fillStyle = active ? `${stroke}52` : 'rgba(7,7,10,0.8)';
   ctx.fill();
 
-  ctx.strokeStyle = active ? '#FFFFFF' : 'rgba(244,244,242,0.45)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * (r - 10), cx + Math.sin(a) * (r - 10));
-    ctx.lineTo(cx + Math.cos(a) * (r - 2), cx + Math.sin(a) * (r - 2));
-    ctx.stroke();
-  }
+  ctx.beginPath();
+  ctx.arc(cx, cx, r - 6, 0, Math.PI * 2);
+  ctx.strokeStyle = active ? 'rgba(255,255,255,0.45)' : 'rgba(244,242,237,0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(cx, cx, r, 0, Math.PI * 2);
   ctx.strokeStyle = active ? '#FFFFFF' : stroke;
-  ctx.lineWidth = active ? 5 : 3.2;
+  ctx.lineWidth = active ? 4.8 : 3;
   ctx.stroke();
   return Texture.from(c);
 }
@@ -140,20 +143,33 @@ export function buildKeyBeamTexture(scale: number): Texture {
   return Texture.from(c);
 }
 
-export function buildCircleTexture(kind: 'fill' | 'overlay' | 'approach', scale: number): Texture {
+export function buildCircleTexture(kind: 'core' | 'fill' | 'overlay' | 'approach', scale: number): Texture {
   const s = kind === 'approach' ? 224 : 192;
   const cx = s / 2;
   const [c, ctx] = makeCanvas(Math.round(s * scale), Math.round(s * scale));
   ctx.scale(scale, scale);
 
-  if (kind === 'fill') {
+  if (kind === 'core') {
+    // Deep translucent smoked-glass interior (#0D0E14) so white combo numerals stay razor-sharp.
+    const r = 84;
+    const g = ctx.createRadialGradient(cx, cx, r * 0.08, cx, cx, r);
+    g.addColorStop(0, 'rgba(13,14,20,0.88)');
+    g.addColorStop(0.76, 'rgba(13,14,20,0.84)');
+    g.addColorStop(0.96, 'rgba(10,11,16,0.78)');
+    g.addColorStop(1, 'rgba(10,11,16,0)');
+    ctx.beginPath();
+    ctx.arc(cx, cx, r, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+  } else if (kind === 'fill') {
+    // Subtle combo-tinted inner rim glow (~0.24-0.38 alpha near edge, near-transparent core).
     const r = 84;
     const g = ctx.createRadialGradient(cx, cx, r * 0.12, cx, cx, r);
-    g.addColorStop(0, 'rgba(42,46,56,0.72)');
-    g.addColorStop(0.54, 'rgba(92,98,112,0.76)');
-    g.addColorStop(0.78, 'rgba(218,224,232,0.88)');
-    g.addColorStop(0.95, 'rgba(255,255,255,0.96)');
-    g.addColorStop(1, 'rgba(255,255,255,0.15)');
+    g.addColorStop(0, 'rgba(255,255,255,0.03)');
+    g.addColorStop(0.52, 'rgba(255,255,255,0.1)');
+    g.addColorStop(0.78, 'rgba(255,255,255,0.28)');
+    g.addColorStop(0.94, 'rgba(255,255,255,0.38)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.beginPath();
     ctx.arc(cx, cx, r, 0, Math.PI * 2);
     ctx.fillStyle = g;
@@ -162,42 +178,33 @@ export function buildCircleTexture(kind: 'fill' | 'overlay' | 'approach', scale:
     const r = 84;
     ctx.beginPath();
     ctx.arc(cx, cx, r + 3.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(0,0,0,0.82)';
+    ctx.strokeStyle = 'rgba(5,5,7,0.82)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(cx, cx, r, 0, Math.PI * 2);
-    ctx.strokeStyle = '#F4F4F2';
+    ctx.strokeStyle = '#F4F2ED';
     ctx.lineWidth = 5.5;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cx, r - 9, 0, Math.PI * 2);
+    ctx.arc(cx, cx, r - 8, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (r - 11), cx + Math.sin(a) * (r - 11));
-      ctx.lineTo(cx + Math.cos(a) * (r - 3), cx + Math.sin(a) * (r - 3));
-      ctx.stroke();
-    }
   } else {
+    // Tapered glowing approach ring (soft halo + crisp bright edge).
     const r = 100;
     ctx.beginPath();
     ctx.arc(cx, cx, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 9;
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 10;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(cx, cx, r, 0, Math.PI * 2);
-    ctx.strokeStyle = '#FFFFFF';
+    ctx.strokeStyle = '#F4F2ED';
     ctx.lineWidth = 3.2;
     ctx.stroke();
   }
@@ -213,7 +220,7 @@ export function buildCursorTexture(color: string, glow: string, scale: number): 
   const g = ctx.createRadialGradient(cx, cx, 3, cx, cx, 40);
   g.addColorStop(0, `${color}E6`);
   g.addColorStop(0.28, `${glow}88`);
-  g.addColorStop(0.62, `${glow}22`);
+  g.addColorStop(0.62, `${glow}24`);
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.beginPath();
   ctx.arc(cx, cx, 40, 0, Math.PI * 2);
@@ -223,21 +230,11 @@ export function buildCursorTexture(color: string, glow: string, scale: number): 
   ctx.beginPath();
   ctx.arc(cx, cx, 16, 0, Math.PI * 2);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 12, cx + Math.sin(a) * 12);
-    ctx.lineTo(cx + Math.cos(a) * 20, cx + Math.sin(a) * 20);
-    ctx.stroke();
-  }
-
   ctx.beginPath();
-  ctx.arc(cx, cx, 4.5, 0, Math.PI * 2);
+  ctx.arc(cx, cx, 4.8, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   return Texture.from(c);
@@ -251,17 +248,17 @@ export function buildReverseArrowTexture(scale: number): Texture {
   const drawChevron = (ox: number, lw: number, color: string) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = lw;
-    ctx.lineCap = 'square';
-    ctx.lineJoin = 'miter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(ox - 10, 17);
     ctx.lineTo(ox + 6, 32);
     ctx.lineTo(ox - 10, 47);
     ctx.stroke();
   };
-  drawChevron(26, 7.5, 'rgba(0,0,0,0.75)');
-  drawChevron(40, 7.5, 'rgba(0,0,0,0.75)');
-  drawChevron(26, 3.8, '#F4F4F2');
-  drawChevron(40, 3.8, '#F4F4F2');
+  drawChevron(26, 7.5, 'rgba(5,5,7,0.78)');
+  drawChevron(40, 7.5, 'rgba(5,5,7,0.78)');
+  drawChevron(26, 3.8, '#F4F2ED');
+  drawChevron(40, 3.8, '#F4F2ED');
   return Texture.from(c);
 }

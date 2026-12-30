@@ -1,8 +1,9 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { clamp, FONT_DISPLAY, FONT_MONO, hexToNumber, KAIROS_CYAN, KAIROS_EMBER, KAIROS_INK } from './colorUtils';
+import { clamp, FONT_DISPLAY, FONT_MONO, hexToNumber, KF_CYAN, KF_INK, KF_SURFACE, KF_VERMILION } from './colorUtils';
 
-const SWITCH_SIZE = 46;
-const SWITCH_GAP = 6;
+const KEYCAP_SIZE = 46;
+const KEYCAP_GAP = 6;
+const KEYCAP_RADIUS = 4;
 const SPARK_SLOTS = 15;
 
 export class KeyOverlay {
@@ -27,8 +28,8 @@ export class KeyOverlay {
         style: new TextStyle({
           fontFamily: FONT_DISPLAY,
           fontSize: 15,
-          fontWeight: '800',
-          fill: '#F4F4F2',
+          fontWeight: '700',
+          fill: '#F4F2ED',
         }),
       });
       const cnt = new Text({
@@ -36,7 +37,7 @@ export class KeyOverlay {
         style: new TextStyle({
           fontFamily: FONT_MONO,
           fontSize: 10,
-          fill: '#7E848C',
+          fill: '#9A9893',
         }),
       });
       lbl.anchor.set(0.5);
@@ -51,8 +52,9 @@ export class KeyOverlay {
       text: '0.0',
       style: new TextStyle({
         fontFamily: FONT_MONO,
-        fontSize: 14,
-        fill: '#F4F4F2',
+        fontSize: 13.5,
+        fontWeight: '600',
+        fill: '#F4F2ED',
       }),
     });
     this.kpsValue.anchor.set(0.5, 0);
@@ -62,8 +64,8 @@ export class KeyOverlay {
       style: new TextStyle({
         fontFamily: FONT_MONO,
         fontSize: 9,
-        letterSpacing: 2,
-        fill: '#7E848C',
+        letterSpacing: 1.8,
+        fill: '#9A9893',
       }),
     });
     this.kpsUnit.anchor.set(0.5, 0);
@@ -77,17 +79,17 @@ export class KeyOverlay {
 
   layout(x: number, centerY: number): void {
     this.x = Math.round(x);
-    const totalH = SWITCH_SIZE * 4 + SWITCH_GAP * 3 + 56;
+    const totalH = KEYCAP_SIZE * 4 + KEYCAP_GAP * 3 + 56;
     this.startY = Math.round(centerY - totalH / 2);
-    const cx = this.x + SWITCH_SIZE / 2;
+    const cx = this.x + KEYCAP_SIZE / 2;
 
     for (let i = 0; i < 4; i++) {
-      const oy = this.startY + i * (SWITCH_SIZE + SWITCH_GAP);
+      const oy = this.startY + i * (KEYCAP_SIZE + KEYCAP_GAP);
       this.labels[i].position.set(cx, oy + 16);
       this.counts[i].position.set(cx, oy + 34);
     }
 
-    const footerY = this.startY + 4 * (SWITCH_SIZE + SWITCH_GAP) + 4;
+    const footerY = this.startY + 4 * (KEYCAP_SIZE + KEYCAP_GAP) + 5;
     this.kpsValue.position.set(cx, footerY);
     this.kpsUnit.position.set(cx, footerY + 16);
   }
@@ -102,29 +104,32 @@ export class KeyOverlay {
   ): void {
     for (let i = 0; i < 4; i++) {
       const isDown = pressed[i];
-      const laneCol = hexToNumber(laneHexes[i], KAIROS_CYAN);
-      const oy = this.startY + i * (SWITCH_SIZE + SWITCH_GAP);
+      const laneCol = hexToNumber(laneHexes[i], KF_CYAN);
+      const oy = this.startY + i * (KEYCAP_SIZE + KEYCAP_GAP);
       const box = this.boxes[i];
       box.clear();
 
       if (isDown) {
-        // Sharp inverted plate on press (Kairos switch feedback, preserves custom skin hues).
+        // Tactile crisp keypress flash on 4px-radius hardware keycap.
         box
-          .rect(this.x, oy, SWITCH_SIZE, SWITCH_SIZE)
-          .fill({ color: laneCol, alpha: 0.96 })
-          .stroke({ width: 1.5, color: KAIROS_INK, alpha: 1 });
-        this.labels[i].style.fill = '#000000';
-        this.counts[i].style.fill = '#040507';
+          .roundRect(this.x, oy + 1, KEYCAP_SIZE, KEYCAP_SIZE - 1, KEYCAP_RADIUS)
+          .fill({ color: laneCol, alpha: 0.95 })
+          .stroke({ width: 1.5, color: KF_INK, alpha: 0.96 });
+        this.labels[i].style.fill = '#050507';
+        this.counts[i].style.fill = '#07070A';
       } else {
-        // Crisp monochrome zero-radius switch housing + top-left corner calibration tick.
+        // Matte hardware keycap housing with subtle bevel highlight & recessed foot.
         box
-          .rect(this.x, oy, SWITCH_SIZE, SWITCH_SIZE)
-          .fill({ color: 0x040507, alpha: 0.9 })
-          .stroke({ width: 1, color: borderColor || 0x3a404a, alpha: 0.82 });
-        box.rect(this.x, oy, 6, 1.5).fill({ color: KAIROS_INK, alpha: 0.65 });
-        box.rect(this.x, oy, 1.5, 6).fill({ color: KAIROS_INK, alpha: 0.65 });
-        this.labels[i].style.fill = '#F4F4F2';
-        this.counts[i].style.fill = '#7E848C';
+          .roundRect(this.x, oy, KEYCAP_SIZE, KEYCAP_SIZE, KEYCAP_RADIUS)
+          .fill({ color: KF_SURFACE, alpha: 0.9 })
+          .stroke({ width: 1, color: borderColor || 0x2a2a32, alpha: 0.85 });
+        box
+          .roundRect(this.x + 1, oy + 1, KEYCAP_SIZE - 2, KEYCAP_SIZE - 2, KEYCAP_RADIUS - 1)
+          .stroke({ width: 1, color: KF_INK, alpha: 0.08 });
+        box.moveTo(this.x + 5, oy + KEYCAP_SIZE - 2).lineTo(this.x + KEYCAP_SIZE - 5, oy + KEYCAP_SIZE - 2)
+          .stroke({ width: 1.5, color: 0x050507, alpha: 0.65 });
+        this.labels[i].style.fill = '#F4F2ED';
+        this.counts[i].style.fill = '#9A9893';
       }
       this.counts[i].text = String(pressCounts[i]);
     }
@@ -140,34 +145,32 @@ export class KeyOverlay {
       this.sparkHistory[SPARK_SLOTS - 1] = clamp(kps / 16, 0, 1);
     }
 
-    const barTop = this.startY + 4 * (SWITCH_SIZE + SWITCH_GAP) + 33;
+    const barTop = this.startY + 4 * (KEYCAP_SIZE + KEYCAP_GAP) + 33;
     const barH = 20;
     const g = this.sparkGfx;
     g.clear();
-    // Hairline spark-bar frame (zero radius).
-    g.rect(this.x, barTop, SWITCH_SIZE, barH)
-      .fill({ color: 0x040507, alpha: 0.88 })
-      .stroke({ width: 1, color: KAIROS_INK, alpha: 0.2 });
+    g.roundRect(this.x, barTop, KEYCAP_SIZE, barH, KEYCAP_RADIUS)
+      .fill({ color: KF_SURFACE, alpha: 0.88 })
+      .stroke({ width: 1, color: KF_INK, alpha: 0.12 });
 
-    const innerW = SWITCH_SIZE - 4;
+    const innerW = KEYCAP_SIZE - 6;
     const slotW = innerW / SPARK_SLOTS;
     for (let i = 0; i < SPARK_SLOTS; i++) {
       const v = this.sparkHistory[i];
       if (v <= 0.01) continue;
       const h = Math.max(2, Math.round(v * (barH - 6)));
-      const col = v > 0.72 ? KAIROS_EMBER : v > 0.35 ? KAIROS_CYAN : KAIROS_INK;
-      g.rect(this.x + 2 + i * slotW, barTop + barH - 3 - h, Math.max(1.5, slotW - 1), h).fill({
+      const col = v > 0.72 ? KF_VERMILION : v > 0.35 ? KF_CYAN : KF_INK;
+      g.roundRect(this.x + 3 + i * slotW, barTop + barH - 3 - h, Math.max(1.5, slotW - 1), h, 0.75).fill({
         color: col,
         alpha: 0.35 + (i / (SPARK_SLOTS - 1)) * 0.6,
       });
     }
 
-    // Live horizontal KPS progress hairline along the bottom edge of the spark frame.
-    const liveW = clamp(kps / 16, 0, 1) * SWITCH_SIZE;
-    if (liveW > 0.5) {
-      g.rect(this.x, barTop + barH - 1.5, liveW, 1.5).fill({
-        color: kps >= 12 ? KAIROS_EMBER : KAIROS_CYAN,
-        alpha: 0.95,
+    const liveW = clamp(kps / 16, 0, 1) * (KEYCAP_SIZE - 4);
+    if (liveW > 1) {
+      g.roundRect(this.x + 2, barTop + barH - 2, liveW, 1.5, 0.75).fill({
+        color: kps >= 12 ? KF_VERMILION : KF_CYAN,
+        alpha: 0.94,
       });
     }
   }

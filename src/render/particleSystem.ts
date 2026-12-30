@@ -69,29 +69,22 @@ export class ParticleSystem {
     for (let i = 0; i < n; i++) {
       const s = this.acquire();
       const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.35;
-      const speed = (100 + Math.random() * 195) * power;
+      const speed = (100 + Math.random() * 190) * power;
       s.active = true;
       s.kind = 'spark';
       s.x = x;
       s.y = y;
       s.vx = Math.cos(angle) * speed;
-      s.vy = Math.sin(angle) * speed - 30;
-      s.size = 2 + Math.random() * 2.5;
+      s.vy = Math.sin(angle) * speed - 28;
+      s.size = 2 + Math.random() * 2.4;
       s.life = 0;
       s.maxLife = 0.2 + Math.random() * 0.14;
       s.color = color;
-      // Sharp rotated precision diamond/square micro-spark (Kairos geometry).
       s.g.clear();
-      s.g
-        .moveTo(0, -s.size)
-        .lineTo(s.size, 0)
-        .lineTo(0, s.size)
-        .lineTo(-s.size, 0)
-        .closePath()
-        .fill({ color });
+      s.g.circle(0, 0, s.size).fill({ color });
       s.g.position.set(x, y);
       s.g.scale.set(1);
-      s.g.alpha = 0.95;
+      s.g.alpha = 0.94;
       s.g.visible = true;
     }
   }
@@ -107,17 +100,16 @@ export class ParticleSystem {
     s.vy = 0;
     s.size = baseSize;
     s.life = 0;
-    s.maxLife = 0.22;
+    s.maxLife = 0.2;
     s.color = color;
-    // Crisp horizontal strike flash + precision reticle brackets.
-    const hw = baseSize * 1.35;
-    const hh = Math.max(8, baseSize * 0.42);
+    const hw = baseSize * 1.38;
+    const hh = Math.max(7, baseSize * 0.4);
     s.g.clear();
-    s.g.rect(-hw, -hh, hw * 2, hh * 2).stroke({ width: 1.8, color, alpha: 0.92 });
-    s.g.moveTo(-hw - 6, 0).lineTo(hw + 6, 0).stroke({ width: 1.5, color: 0xffffff, alpha: 0.78 });
+    s.g.roundRect(-hw, -hh, hw * 2, hh * 2, 4).stroke({ width: 1.8, color, alpha: 0.88 });
+    s.g.moveTo(-hw * 0.85, 0).lineTo(hw * 0.85, 0).stroke({ width: 1.5, color: 0xffffff, alpha: 0.72 });
     s.g.position.set(x, y);
-    s.g.scale.set(0.82);
-    s.g.alpha = 0.9;
+    s.g.scale.set(0.84);
+    s.g.alpha = 0.88;
     s.g.visible = true;
   }
 
@@ -128,18 +120,17 @@ export class ParticleSystem {
     s.kind = 'flame';
     s.x = x + (Math.random() - 0.5) * 32;
     s.y = y;
-    s.vx = (Math.random() - 0.5) * 18;
-    s.vy = -110 - Math.random() * 110;
-    s.size = 2 + Math.random() * 3;
+    s.vx = (Math.random() - 0.5) * 16;
+    s.vy = -110 - Math.random() * 105;
+    s.size = 1.8 + Math.random() * 2.6;
     s.life = 0;
     s.maxLife = 0.18 + Math.random() * 0.1;
     s.color = color;
-    // Sharp vertical hairline spark rising off held LN strike line.
     s.g.clear();
-    s.g.rect(-1, -s.size * 2.4, 2, s.size * 4.8).fill({ color });
+    s.g.roundRect(-1, -s.size * 2.2, 2, s.size * 4.4, 1).fill({ color });
     s.g.position.set(s.x, s.y);
     s.g.scale.set(1);
-    s.g.alpha = 0.85;
+    s.g.alpha = 0.82;
     s.g.visible = true;
   }
 
@@ -155,18 +146,18 @@ export class ParticleSystem {
         continue;
       }
       if (s.kind === 'ring') {
-        const sc = 0.82 + easeOutCubic(t) * 0.52;
+        const sc = 0.84 + easeOutCubic(t) * 0.48;
         s.g.position.set(s.x, s.y);
         s.g.scale.set(sc);
-        s.g.alpha = (1 - t) * 0.82;
+        s.g.alpha = (1 - t) * 0.78;
       } else {
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        if (s.kind === 'spark') s.vy += 380 * dt;
+        if (s.kind === 'spark') s.vy += 360 * dt;
         const sc = 1 - t * 0.55;
         s.g.position.set(s.x, s.y);
         s.g.scale.set(sc);
-        s.g.alpha = (1 - t) * (s.kind === 'flame' ? 0.78 : 0.94);
+        s.g.alpha = (1 - t) * (s.kind === 'flame' ? 0.76 : 0.92);
       }
     }
   }

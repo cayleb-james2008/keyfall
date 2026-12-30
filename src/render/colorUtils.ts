@@ -1,15 +1,20 @@
 import type { JudgmentType } from '../types/replay';
 
-export const FONT_DISPLAY = 'Saira, Archivo, system-ui, sans-serif';
-export const FONT_MONO = '"Share Tech Mono", "JetBrains Mono", ui-monospace, monospace';
+export const FONT_DISPLAY = "'Space Grotesk Variable', system-ui, sans-serif";
+export const FONT_MONO = "'JetBrains Mono Variable', ui-monospace, monospace";
 
-export const KAIROS_INK = 0xf4f4f2;
-export const KAIROS_CYAN = 0x38bdf8;
-export const KAIROS_EMBER = 0xff6a2b;
-export const KAIROS_UP = 0x37b87c;
-export const KAIROS_DOWN = 0xf0505b;
+export const KF_GROUND = 0x050507;
+export const KF_HIGHWAY = 0x07070a;
+export const KF_SURFACE = 0x0c0c10;
+export const KF_RAISED = 0x14141a;
+export const KF_INK = 0xf4f2ed;
+export const KF_MUTED = 0x9a9893;
+export const KF_VERMILION = 0xff3d2e;
+export const KF_CYAN = 0x38bdf8;
+export const KF_OK = 0x22c55e;
+export const KF_WARN = 0xf59e0b;
 
-export function hexToNumber(hex: string, fallback = 0x38bdf8): number {
+export function hexToNumber(hex: string, fallback = KF_CYAN): number {
   const clean = hex.trim().replace(/^#/, '');
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
   return parseInt(clean, 16);
@@ -35,12 +40,12 @@ export function easeOutBack(t: number): number {
 }
 
 export const JUDGMENT_COLORS: Record<JudgmentType, number> = {
-  MAX: KAIROS_CYAN,
-  '300': KAIROS_INK,
-  '200': KAIROS_UP,
-  '100': 0xf5a524,
-  '50': KAIROS_EMBER,
-  MISS: KAIROS_DOWN,
+  MAX: KF_CYAN,
+  '300': KF_INK,
+  '200': KF_OK,
+  '100': KF_WARN,
+  '50': 0xff7a45,
+  MISS: KF_VERMILION,
 };
 
 export const JUDGMENT_LABELS: Record<JudgmentType, string> = {
