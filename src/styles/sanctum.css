@@ -45,10 +45,13 @@
 }
 
 /* Museum-grade 2-column Codex modal */
-.kf-codex-dialog {
+.kf-codex-dialog[open] {
   display: grid;
   grid-template-columns: minmax(220px, 0.85fr) 1.35fr;
   gap: 24px;
+}
+
+.kf-codex-dialog {
   width: min(920px, 94vw);
   max-height: 86vh;
   padding: 24px;
@@ -203,8 +206,11 @@
 }
 
 @media (max-width: 720px) {
-  .kf-codex-dialog {
+  .kf-codex-dialog[open] {
     grid-template-columns: 1fr;
+  }
+
+  .kf-codex-dialog {
     max-height: 90vh;
     padding: 16px;
   }

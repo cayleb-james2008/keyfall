@@ -67,7 +67,8 @@ async def run_generation_job(
             0.22,
             f"Detecting BPM, downbeats, and chorus for {ingested.title}...",
         )
-        timing = await asyncio.to_thread(analyze_timing, ingested.audio_path, False)
+        timing = await asyncio.to_thread(analyze_timing, ingested.audio_path, True)
+        beat_ms = [b * 1000.0 for b in timing.beat_times]
 
         diff_entries: list[dict] = []
         used_engine = engine_choice
@@ -78,15 +79,18 @@ async def run_generation_job(
             if use_single_stem:
                 job.push("Separating stems & mapping 4K", 0.35, "Building Signature 4K chart...", song_id=ingested.song_id)
                 res = await asyncio.to_thread(generate_stem_4k_chart, ingested.audio_path, ingested.title, ingested.artist, timing)
-                qa = validate_and_repair(res.osu_text, auto_repair=True)
+                qa = validate_and_repair(res.osu_text, auto_repair=True, beat_times_ms=beat_ms, enforce_gates=True, strict_gates=True)
                 if not qa.valid:
                     raise RuntimeError(f"Generated map failed QA for Signature 4K: {', '.join(qa.issues)}")
                 (ingested.song_dir / "signature-4k.osu").write_text(qa.osu_text, encoding="utf-8")
-                diff_entries.append({
+                entry = {
                     "id": "signature-4k", "name": "4K", "mode": "mania", "stars": qa.stars,
                     "objectCount": qa.object_count, "lnCount": qa.ln_count,
                     "file": "signature-4k.osu", "engine": res.engine, "stemMapped": True,
-                })
+                }
+                if qa.quality:
+                    entry["syncQuality"] = qa.quality.to_dict()
+                diff_entries.append(entry)
                 used_engine, stem_mapped = res.engine, True
             else:
                 total_tasks, done_tasks = max(1, len(modes) * len(difficulties)), 0
@@ -116,16 +120,22 @@ async def run_generation_job(
                             osu_raw, actual_engine = gen.osu_text, gen.engine
                         if mode == "mania":
                             osu_raw = polish_mania_chart(osu_raw, diff_name)
-                        qa = validate_and_repair(osu_raw, auto_repair=True)
+                        qa = validate_and_repair(
+                            osu_raw, auto_repair=True, beat_times_ms=beat_ms,
+                            enforce_gates=(mode == "mania"), strict_gates=(mode == "mania"),
+                        )
                         if not qa.valid:
                             raise RuntimeError(f"Generated map failed QA for {version}: {', '.join(qa.issues)}")
                         diff_id = slugify(f"{mode}-{diff_name}", fallback=f"diff-{done_tasks}")
                         fname = f"{diff_id}.osu"
                         (ingested.song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
-                        diff_entries.append({
+                        entry = {
                             "id": diff_id, "name": version, "mode": mode, "stars": qa.stars,
                             "objectCount": qa.object_count, "lnCount": qa.ln_count, "file": fname, "engine": actual_engine,
-                        })
+                        }
+                        if qa.quality:
+                            entry["syncQuality"] = qa.quality.to_dict()
+                        diff_entries.append(entry)
                         used_engine = actual_engine
                         done_tasks += 1
 

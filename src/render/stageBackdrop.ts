@@ -4,6 +4,7 @@ import type { VisualMode } from '../types/skin';
 import { clamp, hexToNumber, KF_GROUND, KF_INK, KF_VERMILION } from './colorUtils';
 import { makeCanvas } from './proceduralPainters';
 import { SongVisualsLayer } from './songVisuals';
+import { bakeEqBarTex } from './vfxAmbientTextures';
 
 const EQ_BANDS = 32;
 
@@ -46,6 +47,7 @@ export class StageBackdrop {
   private readonly dimOverlay = new Graphics();
   private readonly vignetteSprite: Sprite;
   private readonly vignetteTex: Texture;
+  private readonly eqTex: Texture;
   private readonly eqLayer = new Container();
   private readonly eqLeftPool: Sprite[] = [];
   private readonly eqRightPool: Sprite[] = [];
@@ -83,11 +85,12 @@ export class StageBackdrop {
 
   constructor(stageBgHex: string, dim: number, coverUrl?: string, reduceMotion = false) {
     this.stageBgHex = stageBgHex; this.dim = dim; this.reduceMotion = reduceMotion;
+    this.eqTex = bakeEqBarTex();
     for (let i = 0; i < EQ_BANDS; i++) {
       const u = (i / (EQ_BANDS - 1)) * 2 - 1;
       this.eqEnvelope[i] = Math.exp(-u * u * 2.1);
-      const l = new Sprite(Texture.WHITE); l.anchor.set(1, 0.5); l.visible = false;
-      const r = new Sprite(Texture.WHITE); r.anchor.set(0, 0.5); r.visible = false;
+      const l = new Sprite(this.eqTex); l.anchor.set(1, 0.5); l.blendMode = 'add'; l.visible = false;
+      const r = new Sprite(this.eqTex); r.anchor.set(0, 0.5); r.blendMode = 'add'; r.visible = false;
       this.eqLeftPool.push(l); this.eqRightPool.push(r); this.eqLayer.addChild(l, r);
     }
     this.vignetteTex = buildVignetteTexture();
@@ -230,8 +233,8 @@ export class StageBackdrop {
       const col = amp > 0.54 && i % 3 === 0 ? this.accentColor : KF_INK;
       const l = this.eqLeftPool[i];
       const r = this.eqRightPool[i];
-      l.position.set(leftBase, y); l.width = len; l.height = 1.5; l.tint = col; l.alpha = alpha; l.visible = leftBase > 28;
-      r.position.set(rightBase, y); r.width = len; r.height = 1.5; r.tint = col; r.alpha = alpha; r.visible = rightBase < this.width - 28;
+      l.position.set(leftBase, y); l.width = len; l.height = 3.5; l.tint = col; l.alpha = alpha; l.visible = leftBase > 28;
+      r.position.set(rightBase, y); r.width = len; r.height = 3.5; r.tint = col; r.alpha = alpha; r.visible = rightBase < this.width - 28;
     }
   }
 
@@ -263,6 +266,7 @@ export class StageBackdrop {
     this.disposed = true;
     this.releaseOwnedCover();
     this.visualsLayer.destroy();
+    this.eqTex.destroy(true);
     this.vignetteTex.destroy(true);
     this.container.destroy({ children: true });
   }

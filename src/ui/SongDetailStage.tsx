@@ -131,7 +131,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
           <div className="kf-track-kicker">
             <span className={`kf-badge kf-badge--${tier.tone} tabular`}>{tier.label} · {formatStars(diff.starRating)}</span>
             {diffIsStem && (
-              <span className="kf-badge" style={{ fontSize: 9, letterSpacing: '0.06em' }}>4-STEM · KICK · SNARE · LEAD · HAT</span>
+              <span className="kf-badge" style={{ fontSize: 9, letterSpacing: '0.06em' }}>4-STEM BEATSYNC</span>
             )}
             {bestGrade && <span className="kf-badge tabular" style={{ color: gradeColor(bestGrade) }}>Best {bestGrade}</span>}
             <SongVideoButton song={song} onUpdated={props.onSongUpgraded} />
@@ -150,16 +150,15 @@ export function SongDetailStage(props: SongDetailStageProps) {
             <span>{modeStat}</span>
             <span className="kf-meta-sep" aria-hidden="true">·</span>
             <span>{formatMapperLabel(song.source, diff.engine)}</span>
-            {props.useMapSkins !== false && diff.mapSkin && (
-              <>
-                <span className="kf-meta-sep" aria-hidden="true">·</span>
-                <span className="kf-badge" data-testid="map-skin-badge" style={{ gap: 5, textTransform: 'none', letterSpacing: '0.02em' }}>
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: diff.mapSkin.colors.lanes[0], display: 'inline-block' }} aria-hidden="true" />
-                  <span>{diff.mapSkin.name}</span>
-                </span>
-              </>
-            )}
           </div>
+          {props.useMapSkins !== false && diff.mapSkin && (
+            <div>
+              <span className="kf-badge" data-testid="map-skin-badge" style={{ gap: 5, textTransform: 'none', letterSpacing: '0.02em' }}>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: diff.mapSkin.colors.lanes[0], display: 'inline-block' }} aria-hidden="true" />
+                <span>{diff.mapSkin.name}</span>
+              </span>
+            </div>
+          )}
           {props.onOpenCodex && (
             <SovereignCommStrip kicker="THE VEILED SOVEREIGN · CODEX" message={getTrackWhisper(song, diff)} audioReactive reduceMotion={reduceMotion} onOpenCodex={props.onOpenCodex} compact testId="song-sovereign-comm" />
           )}

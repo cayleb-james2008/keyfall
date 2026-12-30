@@ -37,7 +37,8 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
             status="running",
             song_id=song_id,
         )
-        timing = await asyncio.to_thread(analyze_timing, audio, False)
+        timing = await asyncio.to_thread(analyze_timing, audio, True)
+        beat_ms = [b * 1000.0 for b in timing.beat_times]
 
         async with gpu_semaphore:
             job.push(
@@ -55,7 +56,13 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
                 meta.get("subtitles"),
                 meta.get("crescendos"),
             )
-            qa = validate_and_repair(res.osu_text, auto_repair=True)
+            qa = validate_and_repair(
+                res.osu_text,
+                auto_repair=True,
+                beat_times_ms=beat_ms,
+                enforce_gates=True,
+                strict_gates=True,
+            )
             if not qa.valid or qa.object_count == 0:
                 raise RuntimeError(f"QA failed for Signature 4K: {', '.join(qa.issues)}")
             fname = "signature-4k.osu"
@@ -71,6 +78,8 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
                 "engine": res.engine,
                 "stemMapped": True,
             }
+            if qa.quality:
+                entry["syncQuality"] = qa.quality.to_dict()
 
         meta["difficulties"] = [entry]
         meta["engine"] = res.engine

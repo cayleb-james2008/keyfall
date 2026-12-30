@@ -6,32 +6,40 @@ import { bevelRectPath, makeCanvas } from './proceduralPainters';
 function paintLnBody(ctx: CanvasRenderingContext2D, lnStyle: LnStyle, main: string, accent: string, w: number, h: number): void {
   const g = ctx.createLinearGradient(0, 0, w, 0);
   if (lnStyle === 'rail') {
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.24, `${accent}55`); g.addColorStop(0.5, 'rgba(10,12,18,0.48)');
-    g.addColorStop(0.76, `${accent}55`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, `${accent}44`); g.addColorStop(0.5, 'rgba(10,12,20,0.52)');
+    g.addColorStop(0.8, `${accent}44`); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = main; ctx.fillRect(w * 0.22, 0, 5, h); ctx.fillRect(w * 0.78 - 5, 0, 5, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fillRect(w * 0.22 + 1.5, 0, 1.5, h); ctx.fillRect(w * 0.78 - 3, 0, 1.5, h);
+    ctx.fillStyle = main; ctx.fillRect(w * 0.21, 0, 4.5, h); ctx.fillRect(w * 0.79 - 4.5, 0, 4.5, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(w * 0.21 + 1.5, 0, 1.5, h); ctx.fillRect(w * 0.79 - 3, 0, 1.5, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(w * 0.5 - 0.75, 0, 1.5, h);
     return;
   }
   if (lnStyle === 'braid') {
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, `${accent}90`); g.addColorStop(0.5, `${main}AA`);
-    g.addColorStop(0.8, `${accent}90`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.22, `${accent}55`); g.addColorStop(0.5, 'rgba(10,12,20,0.45)');
+    g.addColorStop(0.78, `${accent}55`); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    for (const [sign, col, lw] of [[1, 'rgba(255,255,255,0.78)', 3], [-1, main, 2.6]] as const) {
+    for (const [sign, col, lw] of [[1, 'rgba(255,255,255,0.82)', 2.4], [-1, main, 2.2]] as const) {
       ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
       for (let y = 0; y <= h; y += 4) {
-        const x = w * 0.5 + sign * Math.sin((y / h) * Math.PI * 2) * (w * 0.2);
+        const x = w * 0.5 + sign * Math.sin((y / h) * Math.PI * 2) * (w * 0.22);
         if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.stroke();
     }
     return;
   }
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.14, `${accent}AA`); g.addColorStop(0.22, main);
-  g.addColorStop(0.47, '#FFFFFF'); g.addColorStop(0.53, '#FFFFFF'); g.addColorStop(0.78, main);
-  g.addColorStop(0.86, `${accent}AA`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  // Default 'beam': etched smoked-glass ribbon with twin luminous rails & delicate center vein.
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(0.14, `${accent}36`);
+  g.addColorStop(0.22, `${main}66`);
+  g.addColorStop(0.5, 'rgba(10,12,20,0.42)');
+  g.addColorStop(0.78, `${main}66`);
+  g.addColorStop(0.86, `${accent}36`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(244,242,237,0.58)'; ctx.fillRect(14, 0, 1.5, h); ctx.fillRect(w - 15.5, 0, 1.5, h);
+  ctx.fillStyle = main; ctx.fillRect(w * 0.19, 0, 3.5, h); ctx.fillRect(w * 0.81 - 3.5, 0, 3.5, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.fillRect(w * 0.19 + 1, 0, 1.4, h); ctx.fillRect(w * 0.81 - 2.4, 0, 1.4, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(w * 0.5 - 0.75, 0, 1.5, h);
 }
 
 export function buildLnBodyTexture(main: string, accent: string, scale: number, lnStyle: LnStyle = 'beam'): Texture {
@@ -89,25 +97,39 @@ export function buildReceptorTexture(
 }
 
 export function buildKeyBeamTexture(scale: number): Texture {
-  const w = 64;
+  const w = 80;
   const h = 256;
   const [c, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
   ctx.scale(scale, scale);
 
   const vGrad = ctx.createLinearGradient(0, h, 0, 0);
-  vGrad.addColorStop(0, 'rgba(255,255,255,0.92)');
-  vGrad.addColorStop(0.12, 'rgba(255,255,255,0.52)');
-  vGrad.addColorStop(0.42, 'rgba(255,255,255,0.16)');
+  vGrad.addColorStop(0, 'rgba(255,255,255,0.86)');
+  vGrad.addColorStop(0.1, 'rgba(255,255,255,0.44)');
+  vGrad.addColorStop(0.36, 'rgba(255,255,255,0.14)');
   vGrad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = vGrad;
   ctx.fillRect(0, 0, w, h);
 
-  const core = ctx.createLinearGradient(0, h, 0, h * 0.25);
-  core.addColorStop(0, 'rgba(255,255,255,0.65)');
-  core.addColorStop(0.45, 'rgba(255,255,255,0.12)');
-  core.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = core;
-  ctx.fillRect(w * 0.24, h * 0.25, w * 0.52, h * 0.75);
+  // Inner cathedral vertical specular hairlines
+  const edge = ctx.createLinearGradient(0, h, 0, h * 0.2);
+  edge.addColorStop(0, 'rgba(255,255,255,0.68)');
+  edge.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+  edge.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = edge;
+  ctx.fillRect(w * 0.22, h * 0.2, 1.5, h * 0.8);
+  ctx.fillRect(w * 0.78 - 1.5, h * 0.2, 1.5, h * 0.8);
+
+  // Soft horizontal feather mask so beams never show hard rectangle edges.
+  ctx.globalCompositeOperation = 'destination-in';
+  const hMask = ctx.createLinearGradient(0, 0, w, 0);
+  hMask.addColorStop(0, 'rgba(255,255,255,0)');
+  hMask.addColorStop(0.18, 'rgba(255,255,255,0.85)');
+  hMask.addColorStop(0.5, 'rgba(255,255,255,1)');
+  hMask.addColorStop(0.82, 'rgba(255,255,255,0.85)');
+  hMask.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hMask;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
   return Texture.from(c);
 }
 

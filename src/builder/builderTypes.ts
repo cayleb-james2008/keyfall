@@ -48,6 +48,10 @@ export interface BuilderRating {
   baseYieldPerMin: number;
   flags: string[];
   issues: string[];
+  beatErrMs?: number;
+  flamCount?: number;
+  maxConcurrentLns?: number;
+  gatesPassed?: boolean;
   source: 'backend' | 'local';
 }
 

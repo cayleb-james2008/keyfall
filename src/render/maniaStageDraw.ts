@@ -144,11 +144,11 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
       if (bodyLen > 1 && tailFade > 0.02) {
         const body = bodyPool[bIdx++];
         body.texture = ctx.textures.lnBodies[lane];
-        body.width = Math.round(laneW * (isHeld ? 0.68 : 0.62));
+        body.width = Math.round(laneW * (isHeld ? 0.56 : 0.52));
         body.height = bodyLen;
         body.position.set(cx, (clampedHeadY + clampedTailY) / 2);
         body.tint = isGold ? KF_GOLD : isHeld ? 0xffffff : 0xdce2ec;
-        body.alpha = hiddenAlpha * tailFade * (isHeld || isGold ? 1.0 : 0.88);
+        body.alpha = hiddenAlpha * tailFade * (isHeld || isGold ? 0.96 : 0.84);
         body.visible = true;
       }
       if (tailY >= clipMinY - noteH && tailY <= clipMaxY + noteH && tailFade > 0.02) {
@@ -195,12 +195,14 @@ export function emitManiaHitParticles(
   if (judgment === 'MISS') return;
   if (isGold) {
     particles.spawnDualRing(cx, receptorY, KF_GOLD, laneW * 0.31, shape);
+    particles.spawnStarFlare(cx, receptorY, KF_GOLD, laneW * 1.35);
     particles.spawnBurst(cx, receptorY, KF_GOLD, 14, 1.15, true);
     return;
   }
   if (judgment === 'MAX') {
     particles.spawnDualRing(cx, receptorY, KF_CYAN, laneW * (isHoldTail ? 0.25 : 0.29), shape);
-    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 9 : 11, isHoldTail ? 0.92 : 1.04, true);
+    particles.spawnStarFlare(cx, receptorY, KF_CYAN, laneW * (isHoldTail ? 0.95 : 1.18));
+    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 8 : 11, isHoldTail ? 0.9 : 1.02, true);
   } else if (judgment === '300') {
     particles.spawnRing(cx, receptorY, laneCol, laneW * 0.25, 0.2, shape);
     particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 7 : 9, 0.88, false);

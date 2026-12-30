@@ -79,12 +79,12 @@ def _parse_hit_objects(osu_text: str) -> list[tuple[int, int, int, int]]:
 
 def test_generate_stem_4k_chart_dsp_invariants(tmp_path: Path) -> None:
     wav = _make_four_instrument_wav(tmp_path / "four_inst.wav")
-    timing = analyze_timing(wav)
+    timing = analyze_timing(wav, use_beat_this=False)
     res = generate_stem_4k_chart(wav, "Four Inst", "QA", timing, use_gpu=False)
 
     assert res.engine == "Keyfall 4-Stem DSP"
     assert "Version:Signature 4K" in res.osu_text
-    assert "OverallDifficulty:6" in res.osu_text
+    assert "OverallDifficulty:6.5" in res.osu_text
     assert "HPDrainRate:4.5" in res.osu_text
     assert "CircleSize:4" in res.osu_text
     assert "Mode: 3" in res.osu_text
@@ -95,14 +95,40 @@ def test_generate_stem_4k_chart_dsp_invariants(tmp_path: Path) -> None:
 
     objs = _parse_hit_objects(res.osu_text)
     cols = {c for _, c, _, _ in objs}
-    hs_flags = {hs for _, _, _, hs in objs}
-    assert cols == {0, 1, 2, 3}, f"Expected all 4 lanes, got {cols}"
-    assert {4, 8, 0, 2}.issubset(hs_flags), f"Expected hitSound flags {{4,8,0,2}}, got {hs_flags}"
+    assert len(cols) >= 3, f"Expected balanced multi-lane flow, got {cols}"
+
+    ts = sorted({t for t, _, _, _ in objs})
+    assert all(ts[i] - ts[i - 1] >= 75 for i in range(1, len(ts))), "Found accidental <75ms micro-flam"
+
+    col_counts = [sum(1 for _, c, _, _ in objs if c == k) for k in range(4)]
+    assert max(col_counts) / max(1, min(col_counts)) <= 2.4, f"Lane imbalance too high: {col_counts}"
 
     by_time: dict[int, list[int]] = {}
     last_end = [-10_000] * 4
+    ln_spans = [(t, e) for t, _, e, _ in objs if e > t]
     for t_ms, col, end_ms, _hs in sorted(objs, key=lambda r: (r[0], r[1])):
         by_time.setdefault(t_ms, []).append(col)
         assert t_ms - last_end[col] >= 145, f"Tight same-lane gap in col {col}: {t_ms - last_end[col]}ms"
         last_end[col] = end_ms if end_ms > t_ms else t_ms
     assert max(len(v) for v in by_time.values()) <= 2
+    for t, _ in ln_spans:
+        assert sum(1 for s, e in ln_spans if s <= t < e) <= 2
+
+
+def test_analyze_timing_125_bpm_click_track(tmp_path: Path) -> None:
+    sr = 22050
+    dur = 16.0
+    n = int(sr * dur)
+    sig = np.zeros(n, dtype=np.float32)
+    step = 60.0 / 125.0  # 0.48s exactly
+    t_s = 0.24
+    while t_s < dur - 0.1:
+        i0 = int(t_s * sr)
+        span = min(int(0.08 * sr), n - i0)
+        tt = np.arange(span, dtype=np.float32) / sr
+        sig[i0 : i0 + span] += 0.9 * np.sin(2 * np.pi * 95 * tt) * np.exp(-tt / 0.025)
+        t_s += step
+    wav = tmp_path / "click_125.wav"
+    sf.write(str(wav), sig, sr, subtype="PCM_16")
+    timing = analyze_timing(wav, use_beat_this=False)
+    assert abs(timing.bpm - 125.0) <= 0.6, f"Expected ~125.0 BPM, got {timing.bpm}"

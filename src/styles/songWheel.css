@@ -147,7 +147,7 @@
   color: var(--ink);
   box-shadow: -8px 14px 34px rgba(0, 0, 0, 0.65);
 }
-.kf-sleeve[aria-selected='true'] .kf-sleeve-bg { opacity: 0.48; transform: scale(1.04); }
+.kf-sleeve[aria-selected='true'] .kf-sleeve-bg { opacity: 0.48; transform: none; }
 
 .kf-sleeve-art,
 .kf-sleeve-info,
