@@ -1,44 +1,105 @@
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/Archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Saira';
+  src: url('/fonts/Saira.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-display: swap;
+  ascent-override: 84%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Share Tech Mono';
+  src: url('/fonts/share-tech-mono-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/geist-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
-  --bg-obsidian: #0b0d12;
-  --bg-elevated: #11151d;
-  --bg-panel: rgba(17, 21, 29, 0.78);
-  --bg-panel-solid: #131822;
+  /* Core pure-black instrumentation ground & surfaces */
+  --bg-ground: #000000;
+  --bg-surface: #060708;
+  --bg-elevated: #0b0c0e;
   --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-active: rgba(56, 189, 248, 0.14);
+  --bg-select: rgba(255, 255, 255, 0.055);
 
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-cyan: rgba(56, 189, 248, 0.48);
+  /* Monochrome ink & drafting hairlines */
+  --ink: #f4f4f2;
+  --soft: #b4bbc1;
+  --dim: #7e848c;
+  --hair: rgba(255, 255, 255, 0.14);
+  --rule: rgba(255, 255, 255, 0.28);
+  --rule-strong: rgba(255, 255, 255, 0.56);
 
-  --text-primary: #f3f4f6;
-  --text-secondary: #a1a8b8;
-  --text-muted: #6f7789;
+  /* Surgical semantic signals ONLY */
+  --call: #ff6a2b;
+  --up: #37b87c;
+  --down: #f0505b;
+  --cyan: #38bdf8;
 
-  --accent-cyan: #38bdf8;
-  --accent-cyan-bright: #7dd3fc;
-  --accent-amber: #f59e0b;
-  --accent-amber-soft: rgba(245, 158, 11, 0.16);
-  --accent-emerald: #34d399;
-  --accent-rose: #fb7185;
-
-  --grade-ss: #fde047;
+  /* Grade telemetry colors */
+  --grade-ss: #f4f4f2;
   --grade-s: #38bdf8;
-  --grade-a: #34d399;
-  --grade-b: #f59e0b;
-  --grade-c: #fb923c;
-  --grade-d: #fb7185;
+  --grade-a: #37b87c;
+  --grade-b: #ff6a2b;
+  --grade-c: #b4bbc1;
+  --grade-d: #f0505b;
 
-  --font-display: 'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Font families */
+  --font-wide: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-figure: 'Saira', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'Geist', 'Archivo', system-ui, -apple-system, sans-serif;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-pill: 999px;
+  /* Zero-radius drafting geometry */
+  --radius-0: 0px;
+  --radius-micro: 1px;
+  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
 
-  --topbar-height: 60px;
-  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.62);
+  /* Shell geometry */
+  --topbar-height: 58px;
+  --rail-left-width: 336px;
+  --rail-right-width: 368px;
+
+  /* Compatibility aliases mapped to pure Kairos tokens */
+  --bg-obsidian: var(--bg-ground);
+  --bg-elevated-legacy: var(--bg-elevated);
+  --bg-panel: var(--bg-surface);
+  --bg-panel-solid: #050608;
+  --bg-active: var(--bg-select);
+  --border-hairline: var(--hair);
+  --border-strong: var(--rule);
+  --border-cyan: var(--cyan);
+  --text-primary: var(--ink);
+  --text-secondary: var(--soft);
+  --text-muted: var(--dim);
+  --accent-cyan: var(--cyan);
+  --accent-cyan-bright: var(--ink);
+  --accent-amber: var(--call);
+  --accent-amber-soft: rgba(255, 106, 43, 0.14);
+  --accent-emerald: var(--up);
+  --accent-rose: var(--down);
+  --font-display: var(--font-wide);
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-pill: 0px;
 }

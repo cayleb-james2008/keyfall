@@ -1,37 +1,53 @@
 import { test, expect } from '@playwright/test';
-import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   assertNoHorizontalOverflow,
   makeTestPngBuffer,
   trackErrors,
   waitForBridge,
+  writeRhythmicWavBuffer,
 } from './helpers';
 
 const BASE_URL = process.env.KEYFALL_URL || 'http://127.0.0.1:18741';
+const LIB_DIR = path.join(os.homedir(), '.local/share/keyfall/library');
 const LANE_KEYS = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'];
 
-test.describe('Keyfall 4-Layer E2E Suite', () => {
-  test('Song Select loads 4 SoundCloud AI maps + 3 starter maps cleanly at 1280x720 & 1920x1080', async ({ page }) => {
+test.describe('Keyfall 4-Layer Kairos E2E Suite', () => {
+  test('Song Select loads 4 SoundCloud AI maps + 3 starter maps & switches all 3 Stage Looks cleanly at 1280x720 & 1920x1080', async ({ page }) => {
     const { consoleErrors, pageErrors } = trackErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await waitForBridge(page);
 
-    await expect(page.getByRole('heading', { name: 'Keyfall' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /KEYFALL/i })).toBeVisible();
     const cards = page.locator('[role="option"].song-card');
     await expect(cards).toHaveCount(7, { timeout: 10_000 });
-    await expect(page.getByText('SoundCloud · AI')).toHaveCount(4);
-    await expect(page.getByText('Starter', { exact: true })).toHaveCount(3);
+    await expect(page.locator('[role="option"].song-card[data-source="soundcloud"]')).toHaveCount(4);
+    await expect(page.locator('[role="option"].song-card[data-source="starter"]')).toHaveCount(3);
     await expect(page.getByText('AI Ready')).toBeVisible();
 
-    await assertNoHorizontalOverflow(page);
+    // Switch through all 3 Stage Looks via hotkeys 2, 3, 1 and verify backdrop attribute updates
+    const stageHost = page.locator('[data-scene-ready="true"]');
+    await expect(stageHost).toHaveAttribute('data-stage-look', 'topography');
+    await page.keyboard.press('2');
+    await expect(stageHost).toHaveAttribute('data-stage-look', 'orbit');
+    await page.keyboard.press('3');
+    await expect(stageHost).toHaveAttribute('data-stage-look', 'synapse');
+    await page.keyboard.press('1');
+    await expect(stageHost).toHaveAttribute('data-stage-look', 'topography');
 
-    // Check topbar buttons don't clip off-screen
+    // Verify search empty state renders .k-void cleanly
+    await page.getByLabel('Search songs or artists').fill('zzzz-nonexistent-track');
+    await expect(page.locator('.k-void.ledger-empty')).toBeVisible();
+    await page.getByLabel('Search songs or artists').fill('');
+    await expect(cards).toHaveCount(7);
+
+    await assertNoHorizontalOverflow(page);
     const topbar = await page.locator('.studio-topbar').boundingBox();
     expect(topbar).not.toBeNull();
-    expect((topbar!.x + topbar!.width)).toBeLessThanOrEqual(1281);
+    expect(topbar!.x + topbar!.width).toBeLessThanOrEqual(1281);
 
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.waitForTimeout(200);
@@ -41,18 +57,16 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
   });
 
-  test('4K Mania gameplay with real DFJK keypresses, pause/resume, results scatter & Watch Replay', async ({ page }) => {
+  test('4K Mania gameplay with real DFJK keypresses, pause/resume, and exit', async ({ page }) => {
     const { consoleErrors, pageErrors } = trackErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await waitForBridge(page);
 
-    // Select a starter song and start 4K Mania
     await page.locator('[role="option"].song-card').filter({ hasText: 'Neon Horizon' }).first().click();
     await page.getByRole('button', { name: /PLAY \(Enter\)/i }).click();
     await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'playing', { timeout: 10_000 });
 
-    // Drive real KeyD/KeyF/KeyJ/KeyK keypresses timed to upcoming chart notes
     const startMs = Date.now();
     let pressed = 0;
     while (Date.now() - startMs < 5500) {
@@ -82,13 +96,11 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     const totalJudged = Object.values(activeState.judgments).reduce((a, b) => a + b, 0);
     expect(totalJudged).toBeGreaterThan(0);
 
-    // Pause & resume
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
     await page.getByRole('button', { name: 'Resume' }).click();
     await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'playing');
 
-    // Run Auto briefly on a short check then verify results via song completion is slow, so exit & re-check Auto + Retry works
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /Exit to Song Select/i }).click();
     await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'menu');
@@ -97,15 +109,15 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
   });
 
-  test('osu! Standard gameplay (Auto + real mouse/Z/X clicks) updates score and accuracy', async ({ page }) => {
+  test('osu! Standard gameplay (Auto) updates score and accuracy cleanly', async ({ page }) => {
     const { consoleErrors, pageErrors } = trackErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await waitForBridge(page);
 
-    await page.getByRole('button', { name: 'osu! Standard' }).click();
+    await page.getByRole('button', { name: /^STD$/i }).click();
     await page.locator('[role="option"].song-card').filter({ hasText: 'Neon Horizon' }).first().click();
-    await page.locator('.diff-pill').filter({ hasText: 'Std' }).first().click();
+    await page.locator('.diff-pill').filter({ hasText: /Std/i }).first().click();
     await page.getByRole('button', { name: /Watch Auto/i }).click();
     await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'playing', { timeout: 10_000 });
     await page.waitForTimeout(4500);
@@ -119,42 +131,59 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
   });
 
-  test('AI Map Studio shows bad URL error and generates a playable map from uploaded audio', async ({ page }) => {
+  test('AI Map Studio validates URL, clears error on tab switch, maps uploaded audio, and reaches Results Screen cleanly', async ({ page }) => {
     const { consoleErrors, pageErrors } = trackErrors(page);
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
-    await waitForBridge(page);
-
-    await page.getByRole('button', { name: /AI Map Song/i }).click();
-    await expect(page.getByRole('heading', { name: 'AI Map Studio' })).toBeVisible();
-
-    // Bad URL validation
-    await page.fill('#ai-url-input', 'not-a-valid-url');
-    await page.getByRole('button', { name: 'Generate Beatmap' }).click();
-    await expect(page.getByRole('alert')).toContainText(/valid YouTube or SoundCloud/i);
-
-    // Upload a tiny real synthesized WAV file using ffmpeg
-    const tmpDir = process.env.TMPDIR || path.join(process.env.HOME || '.', 'Work/scratch/tmp');
+    const beforeSongs = new Set(fs.existsSync(LIB_DIR) ? fs.readdirSync(LIB_DIR) : []);
+    const tmpDir = process.env.TMPDIR || path.join(os.homedir(), 'Work/scratch/tmp');
     fs.mkdirSync(tmpDir, { recursive: true });
     const wavPath = path.join(tmpDir, 'keyfall-e2e-tone.wav');
-    execSync(`ffmpeg -nostdin -y -f lavfi -i "sine=frequency=440:duration=6" -f lavfi -i "anoisesrc=d=6:c=pink:a=0.05" -filter_complex amix=inputs=2 -ar 44100 -ac 2 "${wavPath}"`, { stdio: 'ignore' });
 
-    await page.getByRole('tab', { name: /Upload Audio/i }).click();
-    await page.setInputFiles('#ai-audio-file', wavPath);
-    // Select Fast Musical DSP so E2E completes cleanly in <15s without fighting GPU locks
-    await page.locator('select').filter({ hasText: /Fast Musical DSP/i }).selectOption('dsp');
-    await page.getByRole('button', { name: 'Generate Beatmap' }).click();
-    await expect(page.getByRole('button', { name: 'Jump to Song' })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: 'Jump to Song' }).click();
+    try {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+      await waitForBridge(page);
 
-    // Verify it appears in Song Select and boots into gameplay
-    await expect(page.locator('[role="option"].song-card').filter({ hasText: 'keyfall-e2e-tone' }).first()).toBeVisible({ timeout: 5_000 });
-    await page.getByRole('button', { name: /PLAY \(Enter\)/i }).click();
-    await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'playing', { timeout: 10_000 });
+      await page.getByRole('button', { name: /\+ AI MAP/i }).click();
+      await expect(page.getByRole('heading', { name: 'AI Map Studio' })).toBeVisible();
 
-    fs.rmSync(wavPath, { force: true });
-    expect(consoleErrors, `console errors: ${consoleErrors.join('\n')}`).toEqual([]);
-    expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
+      // Bad URL validation + confirm no stale progress box on error
+      await page.fill('#ai-url-input', 'not-a-valid-url');
+      await page.getByRole('button', { name: 'Generate Beatmap' }).click();
+      await expect(page.getByRole('alert')).toContainText(/valid YouTube or SoundCloud/i);
+      await expect(page.locator('[data-testid="ai-progress"]')).toHaveCount(0);
+
+      // Tab switch clears prior error cleanly
+      await page.locator('[data-testid="ai-tab-upload"]').click();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+
+      // Synthesize a 4.2s pulsed WAV and map via Fast DSP
+      fs.writeFileSync(wavPath, writeRhythmicWavBuffer(4.2));
+      await page.setInputFiles('#ai-audio-file', wavPath);
+      await page.locator('[data-testid="ai-mode-mania"]').click();
+      await page.locator('[data-testid="ai-engine-dsp"]').click();
+      await page.getByRole('button', { name: 'Generate Beatmap' }).click();
+      await expect(page.locator('[data-testid="ai-jump-song"]')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-testid="ai-jump-song"]').click();
+
+      await expect(page.locator('[role="option"].song-card').filter({ hasText: 'keyfall-e2e-tone' }).first()).toBeVisible({ timeout: 5_000 });
+      await page.getByRole('button', { name: /Watch Auto/i }).click();
+      await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'playing', { timeout: 10_000 });
+      await page.waitForFunction(() => window.__GAME_BRIDGE__?.getState().phase === 'results', { timeout: 12_000 });
+      await expect(page.getByRole('heading', { name: /Hit-Error Scatter Oscilloscope/i })).toBeVisible();
+      await expect(page.getByRole('button', { name: /WATCH REPLAY/i })).toBeVisible();
+
+      expect(consoleErrors, `console errors: ${consoleErrors.join('\n')}`).toEqual([]);
+      expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
+    } finally {
+      fs.rmSync(wavPath, { force: true });
+      if (fs.existsSync(LIB_DIR)) {
+        for (const entry of fs.readdirSync(LIB_DIR)) {
+          if (!beforeSongs.has(entry) && entry.includes('keyfall-e2e-tone')) {
+            fs.rmSync(path.join(LIB_DIR, entry), { recursive: true, force: true });
+          }
+        }
+      }
+    }
   });
 
   test('Skin Forge extracts distinct palette from reference PNG and applies custom skin to gameplay', async ({ page }) => {
@@ -163,7 +192,7 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await waitForBridge(page);
 
-    await page.getByRole('button', { name: /Skin Forge/i }).click();
+    await page.getByRole('button', { name: /SKIN FORGE/i }).click();
     await expect(page.getByRole('heading', { name: 'Skin Forge' })).toBeVisible();
 
     const pngBuf = await makeTestPngBuffer([255, 110, 40]);
@@ -184,13 +213,13 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
   });
 
-  test('Settings modal supports DFJK rebind, duplicate guard, reset, and Offset Calibration Wizard', async ({ page }) => {
+  test('Settings modal supports DFJK rebind, duplicate guard, reset, Stage Look sync, and 120 BPM Offset Calibration', async ({ page }) => {
     const { consoleErrors, pageErrors } = trackErrors(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await waitForBridge(page);
 
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: /^SETTINGS$/i }).click();
     await expect(page.getByRole('heading', { name: /Settings & Calibration/i })).toBeVisible();
 
     // Rebind Lane 1 from D -> A, test duplicate guard on F, then reset to DFJK
@@ -199,19 +228,19 @@ test.describe('Keyfall 4-Layer E2E Suite', () => {
     await expect(page.getByText(/already bound/i)).toBeVisible();
     await page.keyboard.press('KeyA');
     await expect(page.locator('.keybind-slot').first()).toContainText('A');
-    await page.getByRole('button', { name: /Reset to DFJK/i }).click();
+    await page.locator('[data-testid="reset-dfjk"]').click();
     await expect(page.locator('.keybind-slot').first()).toContainText('D');
 
-    // Start Offset Calibration Wizard and tap 8 beats synced to the 120 BPM metronome
+    // Start Offset Calibration Wizard and tap 6 beats (including early pre-tick and late taps!)
     await page.getByRole('button', { name: 'Start Metronome' }).click();
-    await page.waitForTimeout(480);
-    for (let i = 0; i < 8; i++) {
-      await page.keyboard.press('Space');
+    await page.waitForTimeout(470);
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(i % 2 === 0 ? 'Space' : 'KeyD');
       await page.waitForTimeout(500);
     }
     await expect(page.getByRole('button', { name: /Apply Offset/i })).toBeVisible();
-    await page.getByRole('button', { name: /Stop/i }).click();
-    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
 
     expect(consoleErrors, `console errors: ${consoleErrors.join('\n')}`).toEqual([]);
     expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);

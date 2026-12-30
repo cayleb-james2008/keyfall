@@ -1,5 +1,17 @@
 import type { ClockSource } from '../core/timingClock';
 
+export interface AudioSpectrum {
+  bass: number;
+  mid: number;
+  high: number;
+  bins: Uint8Array;
+  playing: boolean;
+  timeSec: number;
+}
+
+const SPECTRUM_FFT_SIZE = 256;
+const SPECTRUM_BIN_COUNT = SPECTRUM_FFT_SIZE / 2;
+
 /**
  * Web Audio playback engine with hardware-clock access, playback rate control,
  * instant seek/pause, and chorus preview looping with smooth 300ms fades.
@@ -8,6 +20,17 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private readonly spectrumBins = new Uint8Array(SPECTRUM_BIN_COUNT);
+  private readonly spectrumOut: AudioSpectrum = {
+    bass: 0,
+    mid: 0,
+    high: 0,
+    bins: this.spectrumBins,
+    playing: false,
+    timeSec: 0,
+  };
+  private spectrumZeroed = true;
   private buffer: AudioBuffer | null = null;
   private currentUrl: string | null = null;
   private source: AudioBufferSourceNode | null = null;
@@ -27,7 +50,15 @@ export class AudioEngine {
       this.ctx = new AudioCtx({ latencyHint: 'interactive' });
       this.masterGain = this.ctx.createGain();
       this.musicGain = this.ctx.createGain();
-      this.musicGain.connect(this.masterGain);
+      if (typeof this.ctx.createAnalyser === 'function') {
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = SPECTRUM_FFT_SIZE;
+        this.analyser.smoothingTimeConstant = 0.78;
+        this.musicGain.connect(this.analyser);
+        this.analyser.connect(this.masterGain);
+      } else {
+        this.musicGain.connect(this.masterGain);
+      }
       this.masterGain.connect(this.ctx.destination);
       this.applyVolumes();
     }
@@ -169,12 +200,7 @@ export class AudioEngine {
     this.musicGain.gain.linearRampToValueAtTime(0.0001, t + fadeOutMs / 1000);
     window.setTimeout(() => {
       if (prevSrc && prevSrc !== this.source) {
-        try {
-          prevSrc.stop();
-          prevSrc.disconnect();
-        } catch {
-          // already stopped
-        }
+        try { prevSrc.stop(); prevSrc.disconnect(); } catch { /* already stopped */ }
       }
     }, fadeOutMs + 20);
     this.source = null;
@@ -214,15 +240,45 @@ export class AudioEngine {
     return this.playing;
   }
 
+  /** Live FFT bands (0..1) + 128-bin Uint8Array; reuses pre-allocated buffers (zero GC). */
+  getAudioSpectrum(): AudioSpectrum {
+    const out = this.spectrumOut;
+    const bins = this.spectrumBins;
+    out.timeSec = this.getCurrentTimeSec();
+    if (!this.playing || !this.analyser || !this.ctx || this.ctx.state !== 'running') {
+      if (!this.spectrumZeroed) {
+        bins.fill(0);
+        this.spectrumZeroed = true;
+      }
+      out.bass = 0;
+      out.mid = 0;
+      out.high = 0;
+      out.playing = false;
+      return out;
+    }
+    this.analyser.getByteFrequencyData(bins);
+    this.spectrumZeroed = false;
+    const bass =
+      (bins[0] * 1.15 + bins[1] * 1.25 + bins[2] * 1.1 + bins[3] * 0.85 + bins[4] * 0.65) /
+      (5 * 255);
+    let midSum = 0;
+    for (let i = 5; i <= 24; i++) midSum += bins[i];
+    let highSum = 0;
+    for (let i = 25; i <= 64; i++) highSum += bins[i];
+    out.bass = bass > 1 ? 1 : bass;
+    out.mid = midSum / (20 * 255);
+    out.high = highSum / (40 * 255);
+    out.playing = true;
+    return out;
+  }
+
   private stopSource(): void {
     if (!this.source) return;
     try {
       this.source.onended = null;
       this.source.stop();
       this.source.disconnect();
-    } catch {
-      // node already stopped
-    }
+    } catch { /* already stopped */ }
     this.source = null;
   }
 }

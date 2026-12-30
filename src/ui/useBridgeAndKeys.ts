@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { ModFlags, SongSummary } from '../types/beatmap';
 import type { GameSnapshot } from '../types/replay';
 import type { TimingClock } from '../core/timingClock';
+import type { StageLookId } from '../state/store';
 import { installGameBridge } from '../testBridge';
 import type { GameplaySession } from './gameplayTypes';
 
@@ -93,6 +94,7 @@ export function applySettingsPatch(
     setBgDimPct: (v: number) => void;
     setAudioOffsetMs: (v: number) => void;
     setReduceMotion: (v: boolean) => void;
+    setStageLook?: (look: StageLookId) => void;
     setVolumes: (p: { masterVolume: number; musicVolume: number; hitsoundVolume: number }) => void;
   },
   patch: Partial<{
@@ -106,6 +108,7 @@ export function applySettingsPatch(
     musicVolume: number;
     hitsoundVolume: number;
     reduceMotion: boolean;
+    stageLook: StageLookId;
   }>
 ) {
   if (patch.keybinds) {
@@ -117,6 +120,7 @@ export function applySettingsPatch(
   if (patch.bgDimPct !== undefined) store.setBgDimPct(patch.bgDimPct);
   if (patch.audioOffsetMs !== undefined) store.setAudioOffsetMs(patch.audioOffsetMs);
   if (patch.reduceMotion !== undefined) store.setReduceMotion(patch.reduceMotion);
+  if (patch.stageLook !== undefined) store.setStageLook?.(patch.stageLook);
   if (patch.masterVolume !== undefined || patch.musicVolume !== undefined || patch.hitsoundVolume !== undefined) {
     store.setVolumes({
       masterVolume: patch.masterVolume ?? store.masterVolume,

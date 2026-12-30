@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { Pause, Play, RotateCcw, Sliders, ArrowLeft } from 'lucide-react';
 import type { GameSnapshot } from '../types/replay';
 import { formatAccuracy, formatScore, gradeColor } from './format';
 
@@ -51,13 +50,32 @@ export function GameplayView({
       <div ref={canvasHostRef} className="gameplay-canvas-host" />
 
       <header className="gameplay-hud-top">
-        <div className="hud-hp-group">
-          <div className="hud-hp-track" role="progressbar" aria-valuenow={Math.round(hpPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Health">
-            <div className="hud-hp-fill" data-low={hpPct < 30} style={{ width: `${hpPct}%` }} />
+        <div className="hud-hp-group" style={{ maxWidth: 560 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              className="hud-hp-track"
+              role="progressbar"
+              aria-valuenow={Math.round(hpPct)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Health"
+            >
+              <div className="hud-hp-fill" data-low={hpPct < 30} style={{ width: `${hpPct}%` }} />
+            </div>
+            <span className="tabular" style={{ fontSize: 11, color: hpPct < 30 ? 'var(--down)' : 'var(--dim)' }}>
+              {Math.round(hpPct)}%
+            </span>
           </div>
-          <div className="hud-song-label">
-            {songTitle} · <span style={{ color: 'var(--accent-cyan-bright)' }}>{difficultyName}</span>
-            {snapshot.mods.auto && <span className="pill pill-amber" style={{ marginLeft: 8 }}>AUTO</span>}
+
+          <div className="hud-song-label" style={{ gap: 10 }}>
+            <span className="k-badge">{snapshot.mode === 'mania' ? '4K' : 'STD'}</span>
+            <span>{songTitle}</span>
+            <span className="hud-song-diff">{difficultyName}</span>
+            {snapshot.mods.auto && (
+              <span className="k-plate k-plate--sm" style={{ marginLeft: 4 }}>
+                AUTO
+              </span>
+            )}
           </div>
         </div>
 
@@ -65,7 +83,7 @@ export function GameplayView({
           <div className="hud-score tabular">{formatScore(snapshot.score)}</div>
           <div className="hud-acc-row">
             <span className="tabular">{formatAccuracy(snapshot.accuracy)}</span>
-            <span className="hud-grade-chip" style={{ color: gradeColor(snapshot.grade) }}>
+            <span className="k-plate k-plate--sm" style={{ borderColor: gradeColor(snapshot.grade) }}>
               {snapshot.grade}
             </span>
           </div>
@@ -74,22 +92,26 @@ export function GameplayView({
 
       {offsetToast && (
         <div className="hud-offset-toast tabular" role="status" aria-live="polite">
-          {offsetToast}
+          {offsetToast.toUpperCase()}
         </div>
       )}
 
       <div className="hud-bottom-tips" aria-hidden="true">
-        Esc Pause · ~ Retry · - / = Offset ms
+        <kbd className="k-keycap">ESC</kbd> <span>PAUSE</span>
+        <span>·</span>
+        <kbd className="k-keycap">~</kbd> <span>RETRY</span>
+        <span>·</span>
+        <kbd className="k-keycap">-</kbd>
+        <kbd className="k-keycap">=</kbd> <span>OFFSET</span>
       </div>
 
       <button
         type="button"
-        className="hud-pause-btn"
+        className="k-btn hud-pause-btn"
         onClick={onPause}
         aria-label="Pause gameplay"
       >
-        <Pause size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-        Pause
+        PAUSE
       </button>
 
       <dialog
@@ -97,32 +119,23 @@ export function GameplayView({
         className="kf-dialog"
         style={{ maxWidth: 380 }}
         aria-labelledby="pause-modal-title"
-        onCancel={(e) => {
-          e.preventDefault();
-          onResume();
-        }}
+        onCancel={(e) => { e.preventDefault(); onResume(); }}
       >
-        <div className="modal-header">
-          <h2 id="pause-modal-title" className="modal-title">
-            Paused
-          </h2>
-          <span className="pill tabular">{progressPct.toFixed(0)}%</span>
+        <div className="k-head" style={{ margin: '16px 20px 0' }}>
+          <h2 id="pause-modal-title" className="modal-title">Paused</h2>
+          <span className="k-badge tabular">{progressPct.toFixed(0)}%</span>
         </div>
-        <div className="modal-body" style={{ gap: 10 }}>
-          <button type="button" className="btn-primary" style={{ height: 42 }} onClick={onResume}>
-            <Play size={15} style={{ marginRight: 6, verticalAlign: 'middle' }} />
+        <div className="modal-body" style={{ gap: 8 }}>
+          <button type="button" className="k-plate" style={{ height: 40, width: '100%' }} onClick={onResume}>
             Resume
           </button>
-          <button type="button" style={{ height: 40 }} onClick={onRetry}>
-            <RotateCcw size={15} style={{ marginRight: 6, verticalAlign: 'middle' }} />
+          <button type="button" className="k-btn" style={{ height: 38, width: '100%' }} onClick={onRetry}>
             Retry
           </button>
-          <button type="button" style={{ height: 40 }} onClick={onOpenCalibration}>
-            <Sliders size={15} style={{ marginRight: 6, verticalAlign: 'middle' }} />
+          <button type="button" className="k-btn" style={{ height: 38, width: '100%' }} onClick={onOpenCalibration}>
             Offset Calibration
           </button>
-          <button type="button" className="btn-ghost" style={{ height: 40 }} onClick={onExit}>
-            <ArrowLeft size={15} style={{ marginRight: 6, verticalAlign: 'middle' }} />
+          <button type="button" className="k-btn k-btn--ghost" style={{ height: 38, width: '100%' }} onClick={onExit}>
             Exit to Song Select
           </button>
         </div>

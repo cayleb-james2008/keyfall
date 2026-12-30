@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DifficultyStats, GameMode, ModFlags, SongSummary } from './types/beatmap';
 import type { GameResult, GradeType } from './types/replay';
 import type { HitsoundPackId, NoteShape, SkinConfig } from './types/skin';
-import { AudioEngine } from './audio/audioEngine';
+import type { StageLookId } from './scenes/sceneTypes';
+import { audioEngine } from './audio/audioEngine';
 import { computeDifficultyStats } from './core/difficultyStats';
 import { parseOsu } from './core/osuParser';
 import { SKIN_PRESETS } from './skins/presets';
@@ -17,13 +18,13 @@ import { SkinForgeModal } from './ui/SkinForgeModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { useGameplayController, type GameplaySession } from './ui/useGameplayController';
 import { applySettingsPatch, useBridgeAndKeys } from './ui/useBridgeAndKeys';
+import { buildSceneSongData, computeLaneWeights } from './ui/format';
 
 type Phase = 'menu' | 'playing' | 'paused' | 'results';
+const LOOK_HOTKEYS: Record<string, StageLookId> = { '1': 'topography', '2': 'orbit', '3': 'synapse' };
 
 export function App() {
   const store = useKeyfallStore();
-  const audioRef = useRef<AudioEngine | null>(null);
-  if (!audioRef.current) audioRef.current = new AudioEngine();
 
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [health, setHealth] = useState<BackendHealth>({ online: false });
@@ -33,6 +34,7 @@ export function App() {
   const [search, setSearch] = useState('');
   const [previewMuted, setPreviewMuted] = useState(false);
   const [stats, setStats] = useState<DifficultyStats | null>(null);
+  const [laneWeights, setLaneWeights] = useState<[number, number, number, number] | undefined>(undefined);
   const [phase, setPhase] = useState<Phase>('menu');
   const [session, setSession] = useState<GameplaySession | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
@@ -73,20 +75,44 @@ export function App() {
     if (!selectedSong || !selectedDiff || phase !== 'menu') return;
     let active = true;
     void fetchBeatmapText(selectedDiff.osuUrl)
-      .then((text) => { if (active) setStats(computeDifficultyStats(parseOsu(text))); })
-      .catch(() => { if (active) setStats(null); });
+      .then((text) => {
+        if (!active) return;
+        const parsed = parseOsu(text);
+        setStats(computeDifficultyStats(parsed));
+        setLaneWeights(computeLaneWeights(parsed.maniaNotes));
+      })
+      .catch(() => {
+        if (!active) return;
+        setStats(null);
+        setLaneWeights(undefined);
+      });
     return () => { active = false; };
   }, [selectedSong, selectedDiff, phase]);
 
   useEffect(() => {
     if (!selectedSong || phase !== 'menu' || previewMuted) {
-      if (phase === 'menu') audioRef.current?.stop();
+      if (phase === 'menu') audioEngine.stop();
       return;
     }
-    const audio = audioRef.current!;
-    audio.setVolumes(store.masterVolume, store.musicVolume * 0.65, false);
-    void audio.playPreview(selectedSong.audioUrl, selectedSong.previewTimeMs || 15000);
+    audioEngine.setVolumes(store.masterVolume, store.musicVolume * 0.65, false);
+    void audioEngine.playPreview(selectedSong.audioUrl, selectedSong.previewTimeMs || 15000);
   }, [selectedSong?.id, selectedSong?.audioUrl, selectedSong?.previewTimeMs, phase, previewMuted, store.masterVolume, store.musicVolume]);
+
+  useEffect(() => {
+    if (phase !== 'menu' || aiOpen || skinOpen || settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const look = LOOK_HOTKEYS[e.key];
+      if (!look || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && activeEl.classList.contains('look-btn')) activeEl.blur();
+      store.setStageLook(look);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase, aiOpen, skinOpen, settingsOpen, store.setStageLook]);
 
   const startSong = useCallback(async (songId: string, diffId?: string, auto = false): Promise<boolean> => {
     const song = songs.find((s) => s.id === songId);
@@ -125,7 +151,7 @@ export function App() {
     hitsoundVolume: store.hitsoundVolume,
     reduceMotion: store.reduceMotion,
     paused: phase === 'paused',
-    audioEngine: audioRef.current!,
+    audioEngine,
     onFinish: (res) => { store.recordResult(res); setResult(res); setPhase('results'); },
     onTogglePause: () => setPhase((p) => (p === 'playing' ? 'paused' : p === 'paused' ? 'playing' : p)),
     onRetry: () => { if (session) void startSong(session.song.id, session.diffId, session.mods.auto); },
@@ -165,8 +191,13 @@ export function App() {
     return map;
   }, [store.bestScores]);
 
+  const sceneSong = useMemo(
+    () => buildSceneSongData(selectedSong, selectedDiff, stats, laneWeights),
+    [selectedSong, selectedDiff, stats, laneWeights]
+  );
+
   const extractSkin = useCallback(
-    async (file: File, name: string, shape: NoteShape, hitsoundPack: HitsoundPackId) =>
+    (file: File, name: string, shape: NoteShape, hitsoundPack: HitsoundPackId) =>
       buildCustomSkinFromReference({ inputs: [file], name, shape, hitsoundPack }),
     []
   );
@@ -186,6 +217,10 @@ export function App() {
           previewMuted={previewMuted}
           stats={stats}
           bestGrades={bestGrades}
+          stageLook={store.stageLook}
+          sceneSong={sceneSong}
+          reduceMotion={store.reduceMotion}
+          onStageLook={store.setStageLook}
           onSelectSong={(id) => {
             setSelectedSongId(id);
             setSelectedDiffId(songs.find((x) => x.id === id)?.difficulties[0]?.id ?? null);
@@ -242,16 +277,10 @@ export function App() {
       <SettingsModal
         open={settingsOpen}
         values={{
-          keybinds: store.keybinds,
-          scrollSpeed: store.scrollSpeed,
-          downscroll: !store.upscroll,
-          laneCoverPct: store.laneCoverPct,
-          bgDimPct: store.bgDimPct,
-          audioOffsetMs: store.audioOffsetMs,
-          masterVolume: store.masterVolume,
-          musicVolume: store.musicVolume,
-          hitsoundVolume: store.hitsoundVolume,
-          reduceMotion: store.reduceMotion,
+          keybinds: store.keybinds, scrollSpeed: store.scrollSpeed, downscroll: !store.upscroll,
+          laneCoverPct: store.laneCoverPct, bgDimPct: store.bgDimPct, audioOffsetMs: store.audioOffsetMs,
+          masterVolume: store.masterVolume, musicVolume: store.musicVolume, hitsoundVolume: store.hitsoundVolume,
+          reduceMotion: store.reduceMotion, stageLook: store.stageLook,
         }}
         onChange={(patch) => applySettingsPatch(store, patch)}
         onClose={() => setSettingsOpen(false)}

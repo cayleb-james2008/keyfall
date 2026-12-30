@@ -3,6 +3,9 @@ import { persist } from 'zustand/middleware';
 import { DEFAULT_MODS, type ModFlags } from '../types/beatmap';
 import type { GameResult, GradeType, ReplayData } from '../types/replay';
 import type { HitsoundPackId, SkinConfig } from '../types/skin';
+import type { StageLookId } from '../scenes/sceneTypes';
+
+export type { StageLookId };
 
 export interface LocalScoreEntry {
   songId: string;
@@ -32,6 +35,7 @@ export interface KeyfallState {
   customSkins: SkinConfig[];
   mods: ModFlags;
   reduceMotion: boolean;
+  stageLook: StageLookId;
   bestScores: Record<string, LocalScoreEntry>;
   lastResult: GameResult | null;
 
@@ -50,6 +54,7 @@ export interface KeyfallState {
   setMods: (partial: Partial<ModFlags>) => void;
   resetMods: () => void;
   setReduceMotion: (reduce: boolean) => void;
+  setStageLook: (look: StageLookId) => void;
   recordResult: (result: GameResult) => void;
   setLastResult: (result: GameResult | null) => void;
 }
@@ -78,6 +83,7 @@ export const useKeyfallStore = create<KeyfallState>()(
       customSkins: [],
       mods: { ...DEFAULT_MODS },
       reduceMotion: false,
+      stageLook: 'topography',
       bestScores: {},
       lastResult: null,
 
@@ -144,6 +150,7 @@ export const useKeyfallStore = create<KeyfallState>()(
 
       resetMods: () => set({ mods: { ...DEFAULT_MODS } }),
       setReduceMotion: (reduce) => set({ reduceMotion: reduce }),
+      setStageLook: (stageLook) => set({ stageLook }),
 
       recordResult: (result) =>
         set((s) => {
@@ -191,6 +198,7 @@ export const useKeyfallStore = create<KeyfallState>()(
         activeSkinId: s.activeSkinId,
         customSkins: s.customSkins,
         reduceMotion: s.reduceMotion,
+        stageLook: s.stageLook,
         bestScores: s.bestScores,
       }),
     }

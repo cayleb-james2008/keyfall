@@ -1,0 +1,65 @@
+/* SettingsModal keybinds & 120 BPM OffsetWizard Oscilloscope styles */
+
+.keybind-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.keybind-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 58px;
+  padding: 10px 6px;
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  background: #000000;
+  color: var(--ink);
+}
+
+.keybind-slot:hover:not(:disabled):not([data-listening='true']) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #000000;
+}
+
+button.keybind-slot[data-listening='true'] {
+  border-color: var(--call);
+  background: rgba(255, 106, 43, 0.14);
+  color: var(--call);
+}
+
+.wizard-box {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: #000000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.osc-beat-bar {
+  height: 5px;
+  background: var(--hair);
+  overflow: hidden;
+}
+
+.osc-beat-fill {
+  height: 100%;
+  background: var(--ink);
+  transition: width 40ms linear;
+}
+
+.osc-track {
+  position: relative;
+  height: 28px;
+  border: 1px solid var(--hair);
+  background:
+    linear-gradient(var(--ink) 0 0) 50% 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--hair) 0 1px, transparent 1px 10%) 0 100% / calc(100% + 1px) 7px no-repeat,
+    #050608;
+}

@@ -1,50 +1,41 @@
 import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
-import type { ManiaNote } from '../types/beatmap';
-import type { GameSnapshot } from '../types/replay';
-import type { SkinConfig } from '../types/skin';
-import { clamp, hexToNumber } from './colorUtils';
+import type { TimingPoint } from '../types/beatmap';
+import { BeatBarlines } from './beatBarlines';
+import { clamp, FONT_MONO, hexToNumber, KAIROS_CYAN } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
 import { KeyOverlay } from './keyOverlay';
 import { ManiaHud } from './maniaHud';
+import {
+  drawManiaHighwayFrame,
+  drawManiaLaneCover,
+  layoutManiaNotes,
+  type ManiaRenderFrame,
+  type ManiaRenderOptions,
+} from './maniaStageDraw';
 import { ParticleSystem } from './particleSystem';
 import { createSkinTexturePack, type SkinTexturePack } from './skinTextures';
 import { StageBackdrop } from './stageBackdrop';
 
-export interface ManiaRenderOptions {
-  skin: SkinConfig;
-  keyLabels?: [string, string, string, string];
-  upscroll?: boolean;
-  scrollSpeed?: number;
-  laneCoverPct?: number;
-  bgDim?: number;
-  reduceMotion?: boolean;
-  coverUrl?: string;
-}
-
-export interface ManiaRenderFrame {
-  notes: readonly ManiaNote[];
-  activeNoteIds?: ReadonlySet<number>;
-  heldNoteIds?: ReadonlySet<number>;
-  snapshot: GameSnapshot;
-  scrollPosFn: (timeMs: number) => number;
-  dtSeconds: number;
-  bassEnergy?: number;
-  hidden?: boolean;
-}
+export type { ManiaRenderFrame, ManiaRenderOptions } from './maniaStageDraw';
 
 export class ManiaRenderer {
   public readonly root = new Container();
   private readonly backdrop: StageBackdrop;
   private readonly stageGfx = new Graphics();
-  private readonly beamGfx = new Graphics();
+  private readonly barlineGfx = new Graphics();
+  private readonly beamLayer = new Container();
   private readonly receptorLayer = new Container();
   private readonly noteLayer = new Container();
+  private readonly noteMask = new Graphics();
   private readonly coverGfx = new Graphics();
   private readonly keyOverlay: KeyOverlay;
   private readonly hud: ManiaHud;
   private readonly particles = new ParticleSystem();
   private readonly errorBar = new HitErrorBar();
+  private readonly barlines = new BeatBarlines();
 
+  private readonly beamSprites: Sprite[] = [];
+  private readonly beamAlpha = new Float32Array(4);
   private readonly receptors: Sprite[] = [];
   private readonly keyHintTexts: Text[] = [];
   private readonly noteSpritePool: Sprite[] = [];
@@ -52,12 +43,19 @@ export class ManiaRenderer {
   private readonly lnCapPool: Sprite[] = [];
 
   private textures: SkinTexturePack;
-  private opts: Required<Omit<ManiaRenderOptions, 'coverUrl'>> & { coverUrl?: string };
+  private opts: Required<Omit<ManiaRenderOptions, 'coverUrl' | 'timingPoints' | 'bpm'>> & {
+    coverUrl?: string;
+    timingPoints?: readonly TimingPoint[];
+    bpm?: number;
+  };
   private width = 1280;
   private height = 720;
   private laneW = 100;
   private stageX = 0;
   private receptorY = 0;
+  private recH = 28;
+  private clipMinY = 0;
+  private clipMaxY = 600;
   private prevPressed: [boolean, boolean, boolean, boolean] = [false, false, false, false];
 
   constructor(options: ManiaRenderOptions) {
@@ -67,25 +65,36 @@ export class ManiaRenderer {
       upscroll: options.upscroll ?? false,
       scrollSpeed: options.scrollSpeed ?? 24,
       laneCoverPct: options.laneCoverPct ?? 0,
-      bgDim: options.bgDim ?? 0.76,
+      bgDim: options.bgDim ?? 0.78,
       reduceMotion: options.reduceMotion ?? false,
       coverUrl: options.coverUrl,
+      timingPoints: options.timingPoints,
+      bpm: options.bpm,
     };
     this.textures = createSkinTexturePack(this.opts.skin);
     this.particles.setReduceMotion(this.opts.reduceMotion);
-    this.backdrop = new StageBackdrop(this.opts.skin.colors.stageBg, this.opts.bgDim, this.opts.coverUrl);
+    this.backdrop = new StageBackdrop(this.opts.skin.colors.stageBg, this.opts.bgDim, this.opts.coverUrl, this.opts.reduceMotion);
+    this.backdrop.setAccent(this.opts.skin.colors.accent);
     this.keyOverlay = new KeyOverlay(this.opts.keyLabels);
     this.hud = new ManiaHud(this.opts.skin.colors.comboText);
     this.hud.setReduceMotion(this.opts.reduceMotion);
+    this.barlines.syncTiming(this.opts.timingPoints, this.opts.bpm);
+    this.noteLayer.mask = this.noteMask;
 
     this.root.addChild(
-      this.backdrop.container, this.stageGfx, this.beamGfx, this.receptorLayer,
-      this.noteLayer, this.coverGfx, this.particles.container,
-      this.hud.container, this.errorBar.container, this.keyOverlay.container,
+      this.backdrop.container, this.stageGfx, this.barlineGfx, this.beamLayer,
+      this.receptorLayer, this.noteLayer, this.noteMask, this.coverGfx,
+      this.particles.container, this.hud.container, this.errorBar.container, this.keyOverlay.container,
     );
 
-    const hintStyle = new TextStyle({ fontFamily: 'JetBrains Mono, monospace', fontSize: 18, fill: '#F8FAFC', fontWeight: '700' });
+    const hintStyle = new TextStyle({ fontFamily: FONT_MONO, fontSize: 15, fill: '#F4F4F2' });
     for (let i = 0; i < 4; i++) {
+      const beam = new Sprite(this.textures.keyBeam);
+      beam.anchor.set(0.5, 1);
+      beam.alpha = 0;
+      this.beamSprites.push(beam);
+      this.beamLayer.addChild(beam);
+
       const rec = new Sprite(this.textures.receptor);
       rec.anchor.set(0.5);
       const hint = new Text({ text: this.opts.keyLabels[i], style: hintStyle });
@@ -98,13 +107,12 @@ export class ManiaRenderer {
   }
 
   private fitReceptor(sp: Sprite, pressed: boolean): void {
-    const maxW = this.laneW * 0.88;
-    const maxH = this.opts.skin.shape === 'bar' ? this.laneW * 0.32 : this.laneW * 0.78;
-    const tw = Math.max(1, sp.texture.width);
-    const th = Math.max(1, sp.texture.height);
-    const fit = Math.min(maxW / tw, maxH / th) * (pressed ? 0.92 : 1.0);
-    sp.width = tw * fit;
-    sp.height = th * fit;
+    const maxW = this.laneW * 0.86;
+    const maxH = this.opts.skin.shape === 'bar' ? this.laneW * 0.28 : this.laneW * 0.76;
+    const fit = Math.min(maxW / Math.max(1, sp.texture.width), maxH / Math.max(1, sp.texture.height))
+      * (pressed && !this.opts.reduceMotion ? 0.96 : 1.0);
+    sp.width = Math.round(sp.texture.width * fit);
+    sp.height = Math.round(sp.texture.height * fit);
   }
 
   private ensurePool(pool: Sprite[], count: number, tex: Sprite['texture']): Sprite[] {
@@ -122,12 +130,17 @@ export class ManiaRenderer {
     const skinChanged = partial.skin && partial.skin.id !== this.opts.skin.id;
     Object.assign(this.opts, partial);
     if (partial.coverUrl !== undefined) void this.backdrop.setCoverUrl(partial.coverUrl);
+    if (partial.timingPoints !== undefined || partial.bpm !== undefined) {
+      this.barlines.syncTiming(this.opts.timingPoints, this.opts.bpm);
+    }
     if (partial.skin) {
       if (skinChanged || !partial.skin.builtIn) {
         this.textures.destroy();
         this.textures = createSkinTexturePack(partial.skin);
+        for (let i = 0; i < 4; i++) this.beamSprites[i].texture = this.textures.keyBeam;
       }
       this.hud.setComboColor(partial.skin.colors.comboText);
+      this.backdrop.setAccent(partial.skin.colors.accent);
     }
     if (partial.keyLabels) {
       for (let i = 0; i < 4; i++) this.keyHintTexts[i].text = partial.keyLabels[i];
@@ -136,6 +149,7 @@ export class ManiaRenderer {
     if (partial.reduceMotion !== undefined) {
       this.particles.setReduceMotion(partial.reduceMotion);
       this.hud.setReduceMotion(partial.reduceMotion);
+      this.backdrop.setReduceMotion(partial.reduceMotion);
     }
     this.resize(this.width, this.height);
   }
@@ -143,135 +157,115 @@ export class ManiaRenderer {
   resize(width: number, height: number): void {
     this.width = Math.max(320, width);
     this.height = Math.max(320, height);
-    const scale = this.height / 1080;
-    this.laneW = Math.round(clamp(this.opts.skin.laneWidthPx * scale, 62, Math.min(120, (this.width * 0.62) / 4)));
+    const rawLane = clamp(this.opts.skin.laneWidthPx * (this.height / 1080), 64, Math.min(120, (this.width * 0.56) / 4));
+    this.laneW = Math.max(64, Math.round(rawLane / 2) * 2);
     const stageW = this.laneW * 4;
     this.stageX = Math.round((this.width - stageW) / 2);
-    this.receptorY = this.opts.upscroll ? Math.round(this.height * 0.16) : Math.round(this.height * 0.8);
+    this.receptorY = this.opts.upscroll ? Math.round(this.height * 0.16) : Math.round(this.height * 0.79);
+    this.recH = this.opts.skin.shape === 'bar' ? Math.round(this.laneW * 0.28) : Math.round(this.laneW * 0.76);
 
     this.backdrop.resize(this.width, this.height, this.opts.skin.colors.stageBg, this.opts.bgDim);
-    const recH = this.opts.skin.shape === 'bar' ? this.laneW * 0.32 : this.laneW * 0.78;
+    this.backdrop.setPlayfieldRect(this.stageX, 0, stageW, this.height, 24, 94);
+
+    const beamH = Math.round(this.height * 0.4);
     for (let i = 0; i < 4; i++) {
-      const cx = this.stageX + (i + 0.5) * this.laneW;
+      const cx = this.stageX + i * this.laneW + this.laneW / 2;
       this.receptors[i].position.set(cx, this.receptorY);
       this.fitReceptor(this.receptors[i], this.prevPressed[i]);
       this.keyHintTexts[i].position.set(cx, this.receptorY);
+      const beam = this.beamSprites[i];
+      beam.position.set(cx, this.receptorY);
+      beam.width = this.laneW - 2;
+      beam.height = beamH;
+      beam.scale.y = this.opts.upscroll ? -Math.abs(beam.scale.y) : Math.abs(beam.scale.y);
     }
 
     this.hud.layout(this.width, this.height, this.opts.upscroll);
-    this.errorBar.setWidth(Math.min(320, stageW * 0.82));
+    this.errorBar.setWidth(Math.min(320, Math.max(220, stageW * 0.86)));
     const errorY = this.opts.upscroll
-      ? this.height - 34
-      : Math.min(this.height - 26, Math.round(this.receptorY + recH / 2 + 52));
-    this.errorBar.container.position.set(this.width / 2, errorY);
-    this.keyOverlay.layout(Math.min(this.width - 78, this.stageX + stageW + 26), this.height / 2);
+      ? this.height - 36
+      : Math.min(this.height - 32, Math.round(this.receptorY + this.recH / 2 + 58));
+    this.errorBar.container.position.set(Math.round(this.width / 2), errorY);
+    this.keyOverlay.layout(Math.min(this.width - 66, this.stageX + stageW + 24), Math.round(this.height * 0.5));
+
+    // Strictly clip scrolling notes, LN bodies, and barlines well clear of the Hit-Error Ruler.
+    const padPast = Math.round(this.recH * 0.55);
+    this.clipMinY = this.opts.upscroll ? Math.max(0, this.receptorY - padPast) : 0;
+    this.clipMaxY = this.opts.upscroll ? Math.max(this.clipMinY + 20, errorY - 26) : Math.min(errorY - 26, this.receptorY + padPast);
+    this.noteMask.clear().rect(this.stageX, this.clipMinY, stageW, Math.max(1, this.clipMaxY - this.clipMinY)).fill({ color: 0xffffff });
   }
 
   update(frame: ManiaRenderFrame): void {
     const { notes, snapshot, scrollPosFn, dtSeconds } = frame;
     const stageW = this.laneW * 4;
-    const borderColor = hexToNumber(this.opts.skin.colors.stageBorder, 0x1e293b);
-    const accentColor = hexToNumber(this.opts.skin.colors.accent, 0x38bdf8);
-    const pulse = clamp(frame.bassEnergy ?? 0, 0, 1);
+    const borderColor = hexToNumber(this.opts.skin.colors.stageBorder, 0x2c313a);
+    const pulse = this.opts.reduceMotion ? 0 : clamp(frame.bassEnergy ?? 0, 0, 1);
+
+    if (frame.timingPoints !== undefined || frame.bpm !== undefined) {
+      this.barlines.syncTiming(frame.timingPoints ?? this.opts.timingPoints, frame.bpm ?? this.opts.bpm);
+    }
 
     this.backdrop.syncTexture(this.textures.stageBackdrop);
+    this.backdrop.update(pulse, snapshot.songTimeMs, dtSeconds);
+    drawManiaHighwayFrame(this.stageGfx, this.stageX, stageW, this.laneW, this.height, this.receptorY, pulse);
 
-    this.stageGfx.clear();
-    this.stageGfx.rect(this.stageX, 0, stageW, this.height).fill({ color: 0x05070b, alpha: 0.9 });
-    for (let i = 1; i < 4; i++) {
-      this.stageGfx.rect(this.stageX + i * this.laneW - 0.5, 0, 1, this.height).fill({ color: 0xffffff, alpha: 0.08 });
-    }
-    const railW = 2 + pulse * 2.5;
-    const railCol = pulse > 0.25 ? accentColor : borderColor;
-    this.stageGfx.rect(this.stageX - railW, 0, railW, this.height).fill({ color: railCol, alpha: 0.65 + pulse * 0.35 });
-    this.stageGfx.rect(this.stageX + stageW, 0, railW, this.height).fill({ color: railCol, alpha: 0.65 + pulse * 0.35 });
-
-    this.beamGfx.clear();
-    const beamH = this.height * 0.42;
-    const hintAlpha = clamp(1 - Math.max(0, snapshot.songTimeMs - 1500) / 1000, 0, 0.85);
-    for (let i = 0; i < 4; i++) {
-      const pressed = snapshot.lanePressed[i];
-      const cx = this.stageX + (i + 0.5) * this.laneW;
-      const laneCol = hexToNumber(this.opts.skin.colors.lanes[i], 0x38bdf8);
-      if (pressed) {
-        const y0 = this.opts.upscroll ? this.receptorY : this.receptorY - beamH;
-        this.beamGfx.rect(this.stageX + i * this.laneW, y0, this.laneW, beamH).fill({ color: laneCol, alpha: 0.16 * this.opts.skin.glowIntensity + 0.06 });
-        if (!this.prevPressed[i]) this.particles.spawnRing(cx, this.receptorY, laneCol, this.laneW * 0.22);
-      }
-      this.prevPressed[i] = pressed;
-      this.receptors[i].texture = this.textures.customReceptor ?? (pressed ? this.textures.receptorActive : this.textures.receptor);
-      this.receptors[i].tint = this.textures.customReceptor && pressed ? laneCol : 0xffffff;
-      this.fitReceptor(this.receptors[i], pressed);
-      this.keyHintTexts[i].alpha = snapshot.songTimeMs > 2600 ? 0 : hintAlpha;
-    }
-    this.keyOverlay.update(snapshot.lanePressed, snapshot.lanePressCounts, snapshot.kps, this.opts.skin.colors.lanes, borderColor);
-
-    const dir = this.opts.upscroll ? 1 : -1;
+    const dir: 1 | -1 = this.opts.upscroll ? 1 : -1;
     const pxPerMs = (this.opts.scrollSpeed / 20) * (this.height / 760) * 1.15;
     const nowPos = scrollPosFn(snapshot.songTimeMs);
-    const noteH = this.opts.skin.shape === 'bar' ? Math.max(18, this.laneW * 0.34 * this.opts.skin.noteHeightRatio) : this.laneW * 0.76;
 
-    let nIdx = 0;
-    let bIdx = 0;
-    let cIdx = 0;
-    const notesPool = this.ensurePool(this.noteSpritePool, 140, this.textures.notes[0]);
-    const bodyPool = this.ensurePool(this.lnBodyPool, 64, this.textures.lnBodies[0]);
-    const capPool = this.ensurePool(this.lnCapPool, 64, this.textures.lnCaps[0]);
-    for (const s of notesPool) s.visible = false;
-    for (const s of bodyPool) s.visible = false;
-    for (const s of capPool) s.visible = false;
+    this.barlineGfx.clear();
+    this.barlines.draw(this.barlineGfx, snapshot.songTimeMs, scrollPosFn, nowPos, pxPerMs, this.stageX, stageW, this.receptorY, this.clipMinY, this.clipMaxY, this.opts.upscroll);
 
-    for (const note of notes) {
-      if (frame.activeNoteIds && !frame.activeNoteIds.has(note.id)) continue;
-      const endMs = note.endTimeMs ?? note.timeMs;
-      const headDelta = (scrollPosFn(note.timeMs) - nowPos) * pxPerMs;
-      const tailDelta = (scrollPosFn(endMs) - nowPos) * pxPerMs;
-      if (headDelta > this.height + 120 || tailDelta < -180) continue;
-
-      const lane = clamp(note.lane, 0, 3) as 0 | 1 | 2 | 3;
-      const cx = this.stageX + (lane + 0.5) * this.laneW;
-      const headY = this.receptorY + dir * headDelta;
-      const tailY = this.receptorY + dir * tailDelta;
-      const hiddenAlpha = frame.hidden ? clamp(1 - Math.max(0, 120 - headDelta) / 90, 0, 1) : 1;
-      const isHeld = frame.heldNoteIds?.has(note.id) ?? false;
-
-      if (note.endTimeMs !== null && note.endTimeMs > note.timeMs && bIdx < bodyPool.length && cIdx < capPool.length) {
-        const clampedHeadY = isHeld ? this.receptorY : headY;
-        const body = bodyPool[bIdx++];
-        body.texture = this.textures.lnBodies[lane];
-        body.width = this.laneW * 0.7;
-        body.height = Math.max(1, Math.abs(tailY - clampedHeadY));
-        body.position.set(cx, (clampedHeadY + tailY) / 2);
-        body.alpha = hiddenAlpha * 0.92;
-        body.visible = true;
-        const cap = capPool[cIdx++];
-        cap.texture = this.textures.lnCaps[lane];
-        cap.width = this.laneW * 0.74;
-        cap.height = Math.max(12, noteH * 0.7);
-        cap.position.set(cx, tailY);
-        cap.alpha = hiddenAlpha;
-        cap.visible = true;
-        if (isHeld && Math.random() < 0.35) this.particles.spawnHoldFlame(cx, this.receptorY, hexToNumber(this.opts.skin.colors.lanes[lane]));
+    const hintAlpha = clamp(1 - Math.max(0, snapshot.songTimeMs - 1500) / 1000, 0, 0.85);
+    const maxBeamAlpha = clamp(0.24 + this.opts.skin.glowIntensity * 0.42, 0.24, 0.68);
+    for (let i = 0; i < 4; i++) {
+      const pressed = snapshot.lanePressed[i];
+      const cx = this.stageX + i * this.laneW + this.laneW / 2;
+      const laneCol = hexToNumber(this.opts.skin.colors.lanes[i], KAIROS_CYAN);
+      if (pressed) {
+        this.beamAlpha[i] = maxBeamAlpha;
+        if (!this.prevPressed[i]) this.particles.spawnRing(cx, this.receptorY, laneCol, this.laneW * 0.26);
+      } else {
+        this.beamAlpha[i] = this.opts.reduceMotion ? 0 : Math.max(0, this.beamAlpha[i] - dtSeconds * 6.5);
       }
+      this.beamSprites[i].tint = laneCol;
+      this.beamSprites[i].alpha = this.beamAlpha[i];
+      this.prevPressed[i] = pressed;
 
-      if (nIdx < notesPool.length && !(isHeld && note.endTimeMs !== null)) {
-        const sp = notesPool[nIdx++];
-        sp.texture = this.textures.notes[lane];
-        sp.tint = this.opts.skin.assets.noteSprites?.[lane] ? hexToNumber(this.opts.skin.colors.lanes[lane]) : 0xffffff;
-        sp.width = this.laneW * (this.opts.skin.shape === 'bar' ? 0.92 : 0.76);
-        sp.height = noteH;
-        sp.position.set(cx, headY);
-        sp.alpha = hiddenAlpha;
-        sp.visible = true;
-      }
+      const rec = this.receptors[i];
+      rec.texture = this.textures.customReceptor ?? (pressed ? this.textures.receptorActive : this.textures.receptor);
+      rec.tint = this.textures.customReceptor && pressed ? laneCol : 0xffffff;
+      this.fitReceptor(rec, pressed);
+      this.keyHintTexts[i].alpha = snapshot.songTimeMs > 2600 ? 0 : hintAlpha;
     }
+    this.keyOverlay.update(snapshot.lanePressed, snapshot.lanePressCounts, snapshot.kps, this.opts.skin.colors.lanes, borderColor, dtSeconds);
 
-    this.coverGfx.clear();
-    if (this.opts.laneCoverPct > 0) {
-      const ch = this.height * clamp(this.opts.laneCoverPct / 100, 0, 0.65);
-      this.coverGfx.rect(this.stageX, this.opts.upscroll ? this.height - ch : 0, stageW, ch).fill({ color: 0x05070b, alpha: 0.96 });
-    }
+    layoutManiaNotes({
+      notes,
+      activeNoteIds: frame.activeNoteIds,
+      heldNoteIds: frame.heldNoteIds,
+      notesPool: this.ensurePool(this.noteSpritePool, 140, this.textures.notes[0]),
+      bodyPool: this.ensurePool(this.lnBodyPool, 64, this.textures.lnBodies[0]),
+      capPool: this.ensurePool(this.lnCapPool, 64, this.textures.lnCaps[0]),
+      textures: this.textures,
+      skin: this.opts.skin,
+      particles: this.particles,
+      stageX: this.stageX,
+      laneW: this.laneW,
+      receptorY: this.receptorY,
+      recH: this.recH,
+      clipMinY: this.clipMinY,
+      clipMaxY: this.clipMaxY,
+      height: this.height,
+      dir,
+      pxPerMs,
+      nowPos,
+      scrollPosFn,
+      hidden: Boolean(frame.hidden),
+      reduceMotion: this.opts.reduceMotion,
+    });
 
+    drawManiaLaneCover(this.coverGfx, this.stageX, stageW, this.height, this.opts.laneCoverPct, this.opts.upscroll);
     this.hud.update(snapshot, dtSeconds);
     this.errorBar.update(snapshot.recentErrors, snapshot.songTimeMs, snapshot.meanErrorMs);
     this.particles.update(dtSeconds);

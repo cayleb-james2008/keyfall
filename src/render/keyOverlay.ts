@@ -1,28 +1,44 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { hexToNumber } from './colorUtils';
+import { clamp, FONT_DISPLAY, FONT_MONO, hexToNumber, KAIROS_CYAN, KAIROS_EMBER, KAIROS_INK } from './colorUtils';
+
+const SWITCH_SIZE = 46;
+const SWITCH_GAP = 6;
+const SPARK_SLOTS = 15;
 
 export class KeyOverlay {
   public readonly container = new Container();
   private readonly boxes: Graphics[] = [];
   private readonly labels: Text[] = [];
   private readonly counts: Text[] = [];
-  private readonly kpsText: Text;
+  private readonly kpsValue: Text;
+  private readonly kpsUnit: Text;
+  private readonly sparkGfx = new Graphics();
+
+  private readonly sparkHistory = new Float32Array(SPARK_SLOTS);
+  private sparkAccum = 0;
   private x = 0;
   private startY = 0;
 
   constructor(keyLabels: readonly [string, string, string, string]) {
-    const mono = (size: number, color = '#F8FAFC', weight: TextStyle['fontWeight'] = '700') =>
-      new TextStyle({
-        fontFamily: 'JetBrains Mono, ui-monospace, monospace',
-        fontSize: size,
-        fill: color,
-        fontWeight: weight,
-      });
-
     for (let i = 0; i < 4; i++) {
       const box = new Graphics();
-      const lbl = new Text({ text: keyLabels[i], style: mono(14, '#F8FAFC', '700') });
-      const cnt = new Text({ text: '0', style: mono(11, '#94A3B8', '600') });
+      const lbl = new Text({
+        text: keyLabels[i],
+        style: new TextStyle({
+          fontFamily: FONT_DISPLAY,
+          fontSize: 15,
+          fontWeight: '800',
+          fill: '#F4F4F2',
+        }),
+      });
+      const cnt = new Text({
+        text: '0',
+        style: new TextStyle({
+          fontFamily: FONT_MONO,
+          fontSize: 10,
+          fill: '#7E848C',
+        }),
+      });
       lbl.anchor.set(0.5);
       cnt.anchor.set(0.5);
       this.boxes.push(box);
@@ -31,9 +47,28 @@ export class KeyOverlay {
       this.container.addChild(box, lbl, cnt);
     }
 
-    this.kpsText = new Text({ text: '0.0 KPS', style: mono(12, '#94A3B8', '700') });
-    this.kpsText.anchor.set(0.5, 0);
-    this.container.addChild(this.kpsText);
+    this.kpsValue = new Text({
+      text: '0.0',
+      style: new TextStyle({
+        fontFamily: FONT_MONO,
+        fontSize: 14,
+        fill: '#F4F4F2',
+      }),
+    });
+    this.kpsValue.anchor.set(0.5, 0);
+
+    this.kpsUnit = new Text({
+      text: 'KPS',
+      style: new TextStyle({
+        fontFamily: FONT_MONO,
+        fontSize: 9,
+        letterSpacing: 2,
+        fill: '#7E848C',
+      }),
+    });
+    this.kpsUnit.anchor.set(0.5, 0);
+
+    this.container.addChild(this.kpsValue, this.kpsUnit, this.sparkGfx);
   }
 
   setLabels(keyLabels: readonly [string, string, string, string]): void {
@@ -41,14 +76,20 @@ export class KeyOverlay {
   }
 
   layout(x: number, centerY: number): void {
-    this.x = x;
-    this.startY = centerY - 96;
+    this.x = Math.round(x);
+    const totalH = SWITCH_SIZE * 4 + SWITCH_GAP * 3 + 56;
+    this.startY = Math.round(centerY - totalH / 2);
+    const cx = this.x + SWITCH_SIZE / 2;
+
     for (let i = 0; i < 4; i++) {
-      const y = this.startY + i * 50;
-      this.labels[i].position.set(this.x + 24, y + 16);
-      this.counts[i].position.set(this.x + 24, y + 34);
+      const oy = this.startY + i * (SWITCH_SIZE + SWITCH_GAP);
+      this.labels[i].position.set(cx, oy + 16);
+      this.counts[i].position.set(cx, oy + 34);
     }
-    this.kpsText.position.set(this.x + 24, this.startY + 206);
+
+    const footerY = this.startY + 4 * (SWITCH_SIZE + SWITCH_GAP) + 4;
+    this.kpsValue.position.set(cx, footerY);
+    this.kpsUnit.position.set(cx, footerY + 16);
   }
 
   update(
@@ -57,20 +98,78 @@ export class KeyOverlay {
     kps: number,
     laneHexes: readonly [string, string, string, string],
     borderColor: number,
+    dtSeconds = 0.016,
   ): void {
     for (let i = 0; i < 4; i++) {
       const isDown = pressed[i];
-      const laneCol = hexToNumber(laneHexes[i], 0x38bdf8);
-      const oy = this.startY + i * 50;
+      const laneCol = hexToNumber(laneHexes[i], KAIROS_CYAN);
+      const oy = this.startY + i * (SWITCH_SIZE + SWITCH_GAP);
       const box = this.boxes[i];
       box.clear();
-      box
-        .roundRect(this.x, oy, 48, 44, 8)
-        .fill({ color: isDown ? laneCol : 0x0f172a, alpha: isDown ? 0.88 : 0.72 })
-        .stroke({ width: 1.5, color: isDown ? 0xffffff : borderColor, alpha: 0.85 });
+
+      if (isDown) {
+        // Sharp inverted plate on press (Kairos switch feedback, preserves custom skin hues).
+        box
+          .rect(this.x, oy, SWITCH_SIZE, SWITCH_SIZE)
+          .fill({ color: laneCol, alpha: 0.96 })
+          .stroke({ width: 1.5, color: KAIROS_INK, alpha: 1 });
+        this.labels[i].style.fill = '#000000';
+        this.counts[i].style.fill = '#040507';
+      } else {
+        // Crisp monochrome zero-radius switch housing + top-left corner calibration tick.
+        box
+          .rect(this.x, oy, SWITCH_SIZE, SWITCH_SIZE)
+          .fill({ color: 0x040507, alpha: 0.9 })
+          .stroke({ width: 1, color: borderColor || 0x3a404a, alpha: 0.82 });
+        box.rect(this.x, oy, 6, 1.5).fill({ color: KAIROS_INK, alpha: 0.65 });
+        box.rect(this.x, oy, 1.5, 6).fill({ color: KAIROS_INK, alpha: 0.65 });
+        this.labels[i].style.fill = '#F4F4F2';
+        this.counts[i].style.fill = '#7E848C';
+      }
       this.counts[i].text = String(pressCounts[i]);
     }
-    this.kpsText.text = `${kps.toFixed(1)} KPS`;
+
+    this.kpsValue.text = kps.toFixed(1);
+
+    this.sparkAccum += dtSeconds;
+    if (this.sparkAccum >= 0.09) {
+      this.sparkAccum = 0;
+      for (let i = 0; i < SPARK_SLOTS - 1; i++) {
+        this.sparkHistory[i] = this.sparkHistory[i + 1];
+      }
+      this.sparkHistory[SPARK_SLOTS - 1] = clamp(kps / 16, 0, 1);
+    }
+
+    const barTop = this.startY + 4 * (SWITCH_SIZE + SWITCH_GAP) + 33;
+    const barH = 20;
+    const g = this.sparkGfx;
+    g.clear();
+    // Hairline spark-bar frame (zero radius).
+    g.rect(this.x, barTop, SWITCH_SIZE, barH)
+      .fill({ color: 0x040507, alpha: 0.88 })
+      .stroke({ width: 1, color: KAIROS_INK, alpha: 0.2 });
+
+    const innerW = SWITCH_SIZE - 4;
+    const slotW = innerW / SPARK_SLOTS;
+    for (let i = 0; i < SPARK_SLOTS; i++) {
+      const v = this.sparkHistory[i];
+      if (v <= 0.01) continue;
+      const h = Math.max(2, Math.round(v * (barH - 6)));
+      const col = v > 0.72 ? KAIROS_EMBER : v > 0.35 ? KAIROS_CYAN : KAIROS_INK;
+      g.rect(this.x + 2 + i * slotW, barTop + barH - 3 - h, Math.max(1.5, slotW - 1), h).fill({
+        color: col,
+        alpha: 0.35 + (i / (SPARK_SLOTS - 1)) * 0.6,
+      });
+    }
+
+    // Live horizontal KPS progress hairline along the bottom edge of the spark frame.
+    const liveW = clamp(kps / 16, 0, 1) * SWITCH_SIZE;
+    if (liveW > 0.5) {
+      g.rect(this.x, barTop + barH - 1.5, liveW, 1.5).fill({
+        color: kps >= 12 ? KAIROS_EMBER : KAIROS_CYAN,
+        alpha: 0.95,
+      });
+    }
   }
 
   destroy(): void {
