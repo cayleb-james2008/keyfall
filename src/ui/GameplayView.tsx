@@ -9,6 +9,7 @@ interface GameplayViewProps {
   snapshot: GameSnapshot;
   liveHud?: LiveIncrementalHudState;
   rivalBoss?: RivalBossConfig | null;
+  circuitEnabled?: boolean;
   reduceMotion?: boolean;
   songTitle: string; difficultyName: string; offsetToast: string | null; paused: boolean;
   stdKeyLabels?: [string, string]; resumeCountdown?: number | null;
@@ -18,7 +19,7 @@ interface GameplayViewProps {
 }
 
 export function GameplayView({
-  snapshot, liveHud, rivalBoss, reduceMotion = false, songTitle, difficultyName, offsetToast,
+  snapshot, liveHud, rivalBoss, circuitEnabled = true, reduceMotion = false, songTitle, difficultyName, offsetToast,
   paused, stdKeyLabels, resumeCountdown, canvasHostRef, onPause, onResume, onRetry, onOpenCalibration, onExit,
 }: GameplayViewProps) {
   const pauseDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -34,10 +35,10 @@ export function GameplayView({
   const hpPct = Math.max(0, Math.min(100, snapshot.hp));
   const feverPct = Math.max(0, Math.min(100, liveHud?.feverPct ?? 0));
   const feverActive = Boolean(liveHud?.feverActive);
-  const showFever = Boolean(liveHud && (liveHud.feverUnlocked || feverActive || feverPct > 0));
-  const shieldMax = liveHud?.shieldMax ?? 0;
+  const showFever = circuitEnabled && Boolean(liveHud && (liveHud.feverUnlocked || feverActive || feverPct > 0));
+  const shieldMax = circuitEnabled ? (liveHud?.shieldMax ?? 0) : 0;
   const shieldLeft = liveHud?.shieldLeft ?? 0;
-  const liveRunPulse = liveHud?.liveRunPulse ?? 0;
+  const liveRunPulse = circuitEnabled ? (liveHud?.liveRunPulse ?? 0) : 0;
   const pulseStr = formatPulse(liveRunPulse);
   const prevPulseRef = useRef(pulseStr);
   const [pulsePopKey, setPulsePopKey] = useState(0);
@@ -65,11 +66,12 @@ export function GameplayView({
 
       <div ref={canvasHostRef} className="kf-gameplay-canvas" />
 
-      {rivalBoss && liveHud && (
+      {circuitEnabled && rivalBoss && liveHud && (
         <RivalBossHud
           era={rivalBoss.era} name={rivalBoss.name} plateUrl={rivalBoss.plateUrl}
           hp={liveHud.rivalHp} maxHp={liveHud.rivalMaxHp || rivalBoss.maxHp}
-          broken={liveHud.rivalBroken} reduceMotion={reduceMotion}
+          broken={liveHud.rivalBroken} playerCombo={snapshot.combo} duel={liveHud.duel}
+          reduceMotion={reduceMotion}
         />
       )}
 

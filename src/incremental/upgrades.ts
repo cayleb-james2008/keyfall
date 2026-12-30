@@ -14,31 +14,31 @@ export const ERAS: readonly EraDefinition[] = [
     era: 1, id: 'era-1-signal', name: 'Baseline Signal', title: 'Baseline Signal',
     rival: 'CHAMBER', subtitle: 'Opening Warmup',
     hzRequired: 0, pulseRequired: 0, shardsRequired: 0, rivalHp: 450,
-    plateUrl: '/starter-songs/neon-horizon/cover.jpg', accent: '#38BDF8',
+    plateUrl: '/covers/overpass.jpg', accent: '#38BDF8',
   },
   {
     era: 2, id: 'era-2-kira', name: 'KIRA', title: 'KIRA',
     rival: 'KIRA', subtitle: 'Speed Duel',
     hzRequired: 550, pulseRequired: 550, shardsRequired: 2, rivalHp: 1400,
-    plateUrl: '/starter-songs/velocity-protocol/cover.jpg', accent: '#FF3D2E',
+    plateUrl: '/covers/stairs.jpg', accent: '#FF3D2E',
   },
   {
     era: 3, id: 'era-3-vex', name: 'VEX', title: 'VEX',
     rival: 'VEX', subtitle: 'Pattern Trial',
     hzRequired: 4500, pulseRequired: 4500, shardsRequired: 8, rivalHp: 3200,
-    plateUrl: '/starter-songs/midnight-kinetix/cover.jpg', accent: '#38BDF8',
+    plateUrl: '/covers/reel.jpg', accent: '#38BDF8',
   },
   {
     era: 4, id: 'era-4-sora', name: 'SORA', title: 'SORA',
     rival: 'SORA', subtitle: 'Fever Showdown',
     hzRequired: 24000, pulseRequired: 24000, shardsRequired: 18, rivalHp: 7000,
-    plateUrl: '/starter-songs/neon-horizon/cover.jpg', accent: '#FF3D2E',
+    plateUrl: '/covers/overpass.jpg', accent: '#FF3D2E',
   },
   {
     era: 5, id: 'era-5-zero', name: 'ZERO', title: 'ZERO',
     rival: 'ZERO', subtitle: 'Final Boss',
     hzRequired: 140000, pulseRequired: 140000, shardsRequired: 34, rivalHp: 12000,
-    plateUrl: '/starter-songs/velocity-protocol/cover.jpg', accent: '#F4F2ED',
+    plateUrl: '/covers/stairs.jpg', accent: '#F4F2ED',
   },
 ] as const;
 

@@ -16,6 +16,7 @@ export interface ChartBuilderViewProps {
   songs: SongSummary[];
   initialSongId?: string | null;
   verifiedChartIds?: ReadonlySet<string>;
+  circuitEnabled?: boolean;
   onSaveAndPlay: (songId: string, diffId: string, version: string, osuText: string, rating: BuilderRating) => void;
   onChangeView?: (view: StudioView) => void;
   onBack: () => void;
@@ -24,7 +25,7 @@ export interface ChartBuilderViewProps {
 const DEFAULT_LANES: [boolean, boolean, boolean, boolean] = [false, false, false, false];
 const tierOf = (score: number): 'high' | 'mid' | 'low' => (Math.round(score * 100) >= 65 ? 'high' : Math.round(score * 100) >= 35 ? 'mid' : 'low');
 
-export function ChartBuilderView({ songs, initialSongId, verifiedChartIds, onSaveAndPlay, onChangeView, onBack }: ChartBuilderViewProps) {
+export function ChartBuilderView({ songs, initialSongId, verifiedChartIds, circuitEnabled = true, onSaveAndPlay, onChangeView, onBack }: ChartBuilderViewProps) {
   const [songId, setSongId] = useState<string>(() => initialSongId || songs[0]?.id || '');
   const [version, setVersion] = useState('Custom 4K');
   const [snapDivisor, setSnapDivisor] = useState<SnapDivisor>(4);
@@ -191,13 +192,13 @@ export function ChartBuilderView({ songs, initialSongId, verifiedChartIds, onSav
       <header className="kf-topbar kfb-topbar">
         <div className="kfb-top-left">
           <KeyfallLogo size="sm" />
-          <StudioNavTabs activeView="builder" onChangeView={(v) => { stopPlayback(); if (onChangeView) onChangeView(v); else onBack(); }} />
+          <StudioNavTabs activeView="builder" circuitEnabled={circuitEnabled} onChangeView={(v) => { stopPlayback(); if (onChangeView) onChangeView(v); else onBack(); }} />
         </div>
         <div className="kfb-top-hints">
           <span>Click place/remove</span><span>Drag LN</span>
           <span><kbd className="kf-keycap">SPC</kbd> Play</span>
           <span className="tabular">{rating.objectCount} notes · {rating.lnCount} LN</span>
-          <TopbarCircuitPill onOpenCircuit={() => { stopPlayback(); if (onChangeView) onChangeView('circuit'); else onBack(); }} />
+          {circuitEnabled && <TopbarCircuitPill onOpenCircuit={() => { stopPlayback(); if (onChangeView) onChangeView('circuit'); else onBack(); }} />}
         </div>
       </header>
 

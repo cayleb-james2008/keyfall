@@ -24,6 +24,8 @@ export interface CircuitHubViewProps {
   onChallengeRival?: (era: EraNumber, overrideSongId?: string | null) => void;
   onOpenSkinModal: () => void;
   onOpenSettingsModal: () => void;
+  circuitEnabled?: boolean;
+  onToggleCircuit?: () => void;
 }
 
 function describeNode(node: UpgradeDefinition, lvl: number, totalPulse: string, cores: number, pending: number): string {
@@ -38,7 +40,7 @@ function describeNode(node: UpgradeDefinition, lvl: number, totalPulse: string, 
 }
 
 export function CircuitHubView({
-  songs = [], reduceMotion, onChangeView, onOpenCutscene, onChallengeRival, onOpenSkinModal, onOpenSettingsModal,
+  songs = [], reduceMotion, onChangeView, onOpenCutscene, onChallengeRival, onOpenSkinModal, onOpenSettingsModal, circuitEnabled = true, onToggleCircuit,
 }: CircuitHubViewProps) {
   const pulse = useCircuitStore((s) => s.hz);
   const totalPulse = useCircuitStore((s) => s.totalHz);
@@ -129,6 +131,8 @@ export function CircuitHubView({
         onChangeView={onChangeView}
         onOpenSkinModal={onOpenSkinModal}
         onOpenSettingsModal={onOpenSettingsModal}
+        circuitEnabled={circuitEnabled}
+        onToggleCircuit={onToggleCircuit}
       />
 
       <main className="kf-circuit-stage">

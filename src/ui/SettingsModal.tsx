@@ -15,6 +15,8 @@ export interface SettingsValues {
   musicVolume: number;
   hitsoundVolume: number;
   reduceMotion: boolean;
+  circuitEnabled?: boolean;
+  useMapSkins?: boolean;
 }
 
 interface SettingsModalProps {
@@ -111,6 +113,50 @@ export function SettingsModal({ open, values, onChange, onClose }: SettingsModal
           onChangeMania={(keybinds) => onChange({ keybinds })}
           onChangeStd={(next) => onChange({ stdKeybinds: next })}
         />
+
+        <div className="kf-field-grid-2" style={{ gap: 18 }}>
+          <div className="kf-field">
+            <span className="kf-field-label">Circuit Mode</span>
+            <div className="kf-seg kf-seg--full" role="group" aria-label="Circuit incremental mode">
+              <button
+                type="button" data-testid="setting-circuit-on"
+                aria-pressed={values.circuitEnabled !== false} className="kf-seg-item"
+                onClick={() => onChange({ circuitEnabled: true })}
+              >
+                On (Rivals)
+              </button>
+              <button
+                type="button" data-testid="setting-circuit-off"
+                aria-pressed={values.circuitEnabled === false} className="kf-seg-item"
+                onClick={() => onChange({ circuitEnabled: false })}
+              >
+                Off (Pure)
+              </button>
+            </div>
+          </div>
+
+          <div className="kf-field">
+            <span className="kf-field-label">Per-Map Skins</span>
+            <div className="kf-seg kf-seg--full" role="group" aria-label="Per-map custom skins">
+              <button
+                type="button" data-testid="setting-mapskins-on"
+                aria-pressed={values.useMapSkins !== false} className="kf-seg-item"
+                onClick={() => onChange({ useMapSkins: true })}
+              >
+                Auto Per Map
+              </button>
+              <button
+                type="button" data-testid="setting-mapskins-off"
+                aria-pressed={values.useMapSkins === false} className="kf-seg-item"
+                onClick={() => onChange({ useMapSkins: false })}
+              >
+                Global Skin
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <hr className="kf-divider" />
 
         <div className="kf-field-grid-2" style={{ gap: 18 }}>
           <div className="kf-field">

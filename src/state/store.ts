@@ -31,6 +31,8 @@ export interface KeyfallState {
   hitsoundPack: HitsoundPackId;
   activeSkinId: string;
   customSkins: SkinConfig[];
+  circuitEnabled: boolean;
+  useMapSkins: boolean;
   mods: ModFlags;
   reduceMotion: boolean;
   bestScores: Record<string, LocalScoreEntry>;
@@ -48,6 +50,8 @@ export interface KeyfallState {
   setVolumes: (partial: Partial<{ masterVolume: number; musicVolume: number; hitsoundVolume: number; muted: boolean }>) => void;
   setHitsoundPack: (pack: HitsoundPackId) => void;
   setActiveSkinId: (id: string) => void;
+  setCircuitEnabled: (enabled: boolean) => void;
+  setUseMapSkins: (enabled: boolean) => void;
   upsertCustomSkin: (skin: SkinConfig) => void;
   removeCustomSkin: (id: string) => void;
   setMods: (partial: Partial<ModFlags>) => void;
@@ -81,6 +85,8 @@ export const useKeyfallStore = create<KeyfallState>()(
       hitsoundPack: 'soft-thock',
       activeSkinId: 'kurogane-bar',
       customSkins: [],
+      circuitEnabled: true,
+      useMapSkins: true,
       mods: { ...DEFAULT_MODS },
       reduceMotion: false,
       bestScores: {},
@@ -119,6 +125,8 @@ export const useKeyfallStore = create<KeyfallState>()(
       setVolumes: (partial) => set((s) => ({ ...s, ...partial })),
       setHitsoundPack: (pack) => set({ hitsoundPack: pack }),
       setActiveSkinId: (id) => set({ activeSkinId: id }),
+      setCircuitEnabled: (circuitEnabled) => set({ circuitEnabled }),
+      setUseMapSkins: (useMapSkins) => set({ useMapSkins }),
 
       upsertCustomSkin: (skin) =>
         set((s) => {
@@ -207,6 +215,8 @@ export const useKeyfallStore = create<KeyfallState>()(
         hitsoundPack: s.hitsoundPack,
         activeSkinId: s.activeSkinId,
         customSkins: s.customSkins,
+        circuitEnabled: s.circuitEnabled,
+        useMapSkins: s.useMapSkins,
         reduceMotion: s.reduceMotion,
         bestScores: s.bestScores,
       }),

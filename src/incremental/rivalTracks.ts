@@ -2,11 +2,11 @@ import type { DifficultySummary, SongSummary } from '../types/beatmap';
 import type { EraNumber } from './types';
 
 export const FALLBACK_ERA_COVERS: Record<EraNumber, string> = {
-  1: '/starter-songs/neon-horizon/cover.jpg',
-  2: '/starter-songs/velocity-protocol/cover.jpg',
-  3: '/starter-songs/midnight-kinetix/cover.jpg',
-  4: '/starter-songs/neon-horizon/cover.jpg',
-  5: '/starter-songs/velocity-protocol/cover.jpg',
+  1: '/covers/overpass.jpg',
+  2: '/covers/stairs.jpg',
+  3: '/covers/reel.jpg',
+  4: '/covers/overpass.jpg',
+  5: '/covers/stairs.jpg',
 };
 
 export interface ResolvedEraTrack {

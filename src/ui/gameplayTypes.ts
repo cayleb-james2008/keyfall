@@ -18,9 +18,12 @@ export type LiveGameplayModifiers = Pick<
 
 export interface RivalBossConfig { era: EraNumber; name: string; plateUrl?: string; maxHp: number; }
 
+import type { DuelRenderState } from '../render/rivalHighway';
+
 export interface LiveIncrementalHudState {
   liveRunPulse: number; feverPct: number; feverActive: boolean; feverMult: number; feverUnlocked: boolean;
   shieldLeft: number; shieldMax: number; rivalHp: number; rivalMaxHp: number; rivalBroken: boolean;
+  duel?: DuelRenderState & { clashRemainingSec: number; won: boolean; playerBroken: boolean } | null;
 }
 
 export const DEFAULT_LIVE_MODIFIERS: LiveGameplayModifiers = {
@@ -54,13 +57,15 @@ export interface HitsoundExt {
   playSliderTick?: () => void; playSpinnerBonus?: () => void; playCountdownTick?: (final?: boolean) => void;
   playMilestone?: () => void; playComboBreak: (comboLost?: number) => void;
   playGoldNote?: () => void; playShieldBreak?: () => void; playRivalBreak?: () => void;
+  playDuelClash?: () => void; playRivalPush?: () => void;
 }
 
 export type ExtManiaRenderer = ManiaRenderer & {
-  triggerHit?: (lane: number, judgment: JudgmentType, isHoldTail?: boolean) => void;
+  triggerHit?: (lane: number, judgment: JudgmentType, isHoldTail?: boolean, isGold?: boolean) => void;
   triggerPulsePop?: (lane: number, text: string, isGold?: boolean) => void;
   triggerChainArc?: () => void;
   triggerShieldBreak?: (lane: number) => void;
+  fireDuelBolt?: (fromPlayer: boolean, isGold?: boolean) => void;
 };
 
 export type ExtStdRenderer = Omit<StdRenderer, 'setOptions'> & {

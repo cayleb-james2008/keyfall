@@ -93,8 +93,8 @@ export class ManiaHud {
     this.reduceMotion = value;
   }
 
-  layout(width: number, height: number, upscroll: boolean): void {
-    const cx = Math.round(width / 2);
+  layout(width: number, height: number, upscroll: boolean, centerX?: number): void {
+    const cx = Math.round(centerX ?? width / 2);
     const comboY = Math.round(upscroll ? height * 0.57 : height * 0.31);
     const judgeY = Math.round(upscroll ? height * 0.43 : height * 0.5);
     this.comboText.position.set(cx, comboY);

@@ -4,6 +4,7 @@ import type { HitEvent, JudgmentType } from '../types/replay';
 import type { SkinConfig } from '../types/skin';
 import type { ManiaEngine } from '../core/maniaEngine';
 import type { StdEngine } from '../core/stdEngine';
+import { DuelEngine } from '../core/duelEngine';
 import type { TimingClock } from '../core/timingClock';
 import type { ManiaRenderer } from '../render/maniaRenderer';
 import type { StdRenderer } from '../render/stdRenderer';
@@ -46,6 +47,7 @@ export function createGameplayCallbacks(args: {
   onRivalDamage?: (damage: number, remainingHp: number) => void; onRivalBroken?: (era: EraNumber) => void;
 }) {
   const initMods = { ...DEFAULT_LIVE_MODIFIERS, ...args.getModifiers() };
+  const duelEngine = args.rivalBoss ? new DuelEngine(args.rivalBoss.era, args.beatmap) : null;
   let liveCombo = 0, brokenCombo = 0, liveRunPulse = 0, feverPct = 0, feverRemSec = 0;
   let shieldLeft = Math.max(0, Math.floor(initMods.comboShieldCharges));
   const shieldMax = shieldLeft, rivalMaxHp = args.rivalBoss ? Math.max(1, Math.round(args.rivalBoss.maxHp)) : 0;
@@ -57,10 +59,11 @@ export function createGameplayCallbacks(args: {
   const mr = () => args.getManiaRenderer() as ExtManiaRenderer | null;
   const sr = () => args.getStdRenderer() as unknown as ExtStdRenderer | null;
   const curMods = () => ({ ...DEFAULT_LIVE_MODIFIERS, ...args.getModifiers() });
-  const dealRival = (dmg: number) => {
-    if (!args.rivalBoss || rivalBroken || dmg <= 0) return;
-    rivalHp = Math.max(0, rivalHp - dmg); args.onRivalDamage?.(dmg, rivalHp);
-    if (rivalHp <= 0) { rivalBroken = true; args.getHs().playRivalBreak?.(); args.onRivalBroken?.(args.rivalBoss.era); }
+  const syncRivalKo = () => {
+    if (!duelEngine || !args.rivalBoss || rivalBroken) return;
+    const ds = duelEngine.getDuelState();
+    rivalHp = Math.max(0, Math.round(((100 - ds.dominance) / 100) * rivalMaxHp));
+    if (ds.rivalBroken) { rivalBroken = true; args.getHs().playRivalBreak?.(); args.onRivalBroken?.(args.rivalBoss.era); }
   };
 
   return {
@@ -69,6 +72,7 @@ export function createGameplayCallbacks(args: {
       const hs = args.getHs(), mania = mr(), stdR = sr(), std = args.getStdEngine(), mods = curMods();
       const obj = std ? stdObjById.get(ev.noteId) : undefined;
       const pos = std ? resolveStdPos(ev, obj, std.cursor) : null;
+      let hitIsGold = false;
       if (ev.judgment === 'MISS') {
         const lost = Math.max(liveCombo, brokenCombo); liveCombo = 0; brokenCombo = 0;
         if (shieldLeft > 0) {
@@ -77,11 +81,13 @@ export function createGameplayCallbacks(args: {
         } else {
           hs.playComboBreak(lost);
           if (feverRemSec > 0) feverRemSec = Math.max(0, feverRemSec - 1.2); else feverPct = Math.max(0, feverPct - 18);
+          if (duelEngine) { duelEngine.applyPlayerHit({ judgment: 'MISS' }); mania?.fireDuelBolt?.(false, false); syncRivalKo(); }
         }
       } else {
         brokenCombo = 0;
         liveCombo = args.getManiaEngine()?.getSnapshot().combo ?? std?.getSnapshot().combo ?? (liveCombo + 1);
         const isGold = !ev.isHoldTail && args.goldNoteIds.has(ev.noteId);
+        hitIsGold = isGold;
         const fMult = feverRemSec > 0 ? Math.max(1, mods.feverMultCap) : 1;
         const gained = Math.max(1, Math.round(Math.max(1, mods.pulsePerHit) * (isGold ? 5 : 1) * fMult));
         liveRunPulse += gained; args.onLivePulse?.(gained);
@@ -93,17 +99,22 @@ export function createGameplayCallbacks(args: {
           feverPct = Math.min(100, feverPct + (isGold ? 11 : 4.5));
           if (feverPct >= 100) feverRemSec = FEVER_DURATION_SEC;
         }
-        let chainDmg = 0;
+        let chainBonusPush = 0;
         if (mods.chainInterval > 0 && liveCombo > 0 && liveCombo % mods.chainInterval === 0) {
           mania?.triggerChainArc?.();
           const bonus = Math.max(2, Math.round(Math.max(1, mods.pulsePerHit) * 3 * fMult));
-          liveRunPulse += bonus; args.onLivePulse?.(bonus); chainDmg = 24;
+          liveRunPulse += bonus; args.onLivePulse?.(bonus); chainBonusPush = 3.2;
           if (mania) mania.triggerPulsePop?.((ev.lane + 2) % 4, `CHAIN +${formatPulse(bonus)}`, true);
           else if (stdR && pos) stdR.triggerPulsePop?.(pos.x, Math.max(24, pos.y - 24), `CHAIN +${formatPulse(bonus)}`, true);
         }
-        dealRival(Math.round(((isGold ? 35 : 12) + chainDmg) * Math.max(1, mods.rivalDmgMult) * fMult));
+        if (duelEngine) {
+          const delta = duelEngine.applyPlayerHit({ judgment: ev.judgment, isGold, chainBonus: chainBonusPush, rivalDmgMult: mods.rivalDmgMult, feverMult: fMult });
+          if (isGold || chainBonusPush > 0 || duelEngine.getDuelState().clashActive) mania?.fireDuelBolt?.(true, isGold);
+          if (delta > 0) args.onRivalDamage?.(delta, rivalHp);
+          syncRivalKo();
+        }
       }
-      if (mania) mania.triggerHit?.(ev.lane, ev.judgment, ev.isHoldTail);
+      if (mania) mania.triggerHit?.(ev.lane, ev.judgment, ev.isHoldTail, hitIsGold);
       else if (stdR && std && pos) {
         stdR.triggerHit?.(pos.x, pos.y, ev.judgment, ev.isSliderTick);
         if (ev.judgment !== 'MISS' && obj && obj.kind !== 'spinner') stdR.triggerCircleExpand?.(pos.x, pos.y, colorFor(obj.comboIndex), std.radiusPx);
@@ -120,8 +131,15 @@ export function createGameplayCallbacks(args: {
       sr()?.triggerHit?.(pos.x, pos.y, '300', true);
     },
     onSpinnerComplete: () => { args.getHs().playSpinnerBonus?.(); },
-    stepFrame: (dt: number, heldLanes: readonly number[], stdCursor: Vec2 | null, trackingSlider: boolean) => {
+    stepFrame: (dt: number, heldLanes: readonly number[], stdCursor: Vec2 | null, trackingSlider: boolean, songTimeMs = 0) => {
       if (feverRemSec > 0) { feverRemSec = Math.max(0, feverRemSec - dt); feverPct = (feverRemSec / FEVER_DURATION_SEC) * 100; }
+      if (duelEngine) {
+        const ev = duelEngine.update(songTimeMs, dt);
+        if (ev.clashStarted) args.getHs().playDuelClash?.();
+        if (ev.rivalSurged) { args.getHs().playRivalPush?.(); mr()?.fireDuelBolt?.(false, false); }
+        const ds = duelEngine.getDuelState();
+        rivalHp = Math.max(0, Math.round(((100 - ds.dominance) / 100) * rivalMaxHp));
+      }
       const mods = curMods(), holds = heldLanes.length + (trackingSlider ? 1 : 0);
       if (mods.holdSiphonRate <= 0 || holds <= 0) return;
       siphonAcc += dt * holds * mods.holdSiphonRate * (feverRemSec > 0 ? Math.max(1, mods.feverMultCap) : 1);
@@ -135,8 +153,12 @@ export function createGameplayCallbacks(args: {
     },
     getFeverIntensity: () => (feverRemSec > 0 ? Math.max(0.35, feverRemSec / FEVER_DURATION_SEC) : 0),
     getLiveHud: (): LiveIncrementalHudState => {
-      const m = curMods(), active = feverRemSec > 0;
-      return { liveRunPulse, feverPct, feverActive: active, feverMult: active ? Math.max(1, m.feverMultCap) : 1, feverUnlocked: m.feverMultCap > 1.01, shieldLeft, shieldMax, rivalHp, rivalMaxHp, rivalBroken };
+      const m = curMods(), active = feverRemSec > 0, ds = duelEngine?.getDuelState() ?? null;
+      return {
+        liveRunPulse, feverPct, feverActive: active, feverMult: active ? Math.max(1, m.feverMultCap) : 1,
+        feverUnlocked: m.feverMultCap > 1.01, shieldLeft, shieldMax, rivalHp, rivalMaxHp, rivalBroken,
+        duel: ds ? { dominance: ds.dominance, rivalCombo: ds.rivalCombo, rivalAccuracy: ds.rivalAccuracy, rivalLaneFlash: ds.rivalLaneFlash, clashActive: ds.clashActive, clashRemainingSec: ds.clashRemainingSec, rivalBroken: ds.rivalBroken, playerBroken: ds.playerBroken, won: ds.won } : null,
+      };
     },
   };
 }

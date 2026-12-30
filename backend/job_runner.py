@@ -7,8 +7,9 @@ import logging
 
 from .audio_ingest import IngestError, ingest_upload, ingest_url, slugify
 from .jobs import get_job, gpu_semaphore
-from .library import save_song_meta, sort_and_relabel_difficulties
+from .library import sort_and_relabel_difficulties
 from .map_qa import validate_and_repair
+from .map_visuals import enrich_song_meta
 from .mapper_musical import generate_mania_dsp, generate_std_dsp
 from .mapper_neural import NeuralMapperError, generate_with_mapperatorinator
 from .timing_analyzer import analyze_timing
@@ -166,7 +167,13 @@ async def run_generation_job(
             "coverUrl": f"/api/library/{ingested.song_id}/cover",
             "difficulties": diff_entries,
         }
-        save_song_meta(ingested.song_dir, meta)
+        job.push(
+            "Styling visuals",
+            0.94,
+            "Crafting per-song visuals & custom skins per difficulty...",
+            song_id=ingested.song_id,
+        )
+        meta = await asyncio.to_thread(enrich_song_meta, ingested.song_dir, meta)
         job.push(
             "Complete",
             1.0,

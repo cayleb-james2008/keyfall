@@ -7,8 +7,9 @@ import logging
 
 from .audio_ingest import safe_song_dir
 from .jobs import get_job, gpu_semaphore
-from .library import load_song_meta, save_song_meta, sort_and_relabel_difficulties
+from .library import load_song_meta, sort_and_relabel_difficulties
 from .map_qa import validate_and_repair
+from .map_visuals import enrich_song_meta
 from .mapper_neural import generate_with_mapperatorinator
 from .timing_analyzer import analyze_timing
 
@@ -79,7 +80,8 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
         ordered = sort_and_relabel_difficulties(song_dir, new_diffs)
         meta["difficulties"] = ordered
         meta["engine"] = used_engine
-        save_song_meta(song_dir, meta)
+        job.push("Styling visuals", 0.95, "Crafting per-song visuals & custom skins...", song_id=song_id)
+        meta = await asyncio.to_thread(enrich_song_meta, song_dir, meta)
         job.push(
             "Complete",
             1.0,

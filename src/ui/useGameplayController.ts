@@ -141,8 +141,10 @@ export function useGameplayController(opts: GameplayControllerOptions) {
         maniaRenderer = createManiaRenderer({
           skin: opts.skin, keyLabels: optsRef.current.keybinds.map(keyCodeToLabel) as [string, string, string, string],
           upscroll: opts.upscroll, scrollSpeed: opts.scrollSpeed, laneCoverPct: opts.laneCoverPct,
-          bgDim: opts.bgDimPct / 100, reduceMotion: opts.reduceMotion, coverUrl: session.song.coverUrl,
-          timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
+          bgDim: opts.bgDimPct / 100, reduceMotion: opts.reduceMotion,
+          coverUrl: session.song.coverUrl, timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm,
+          duelMode: Boolean(optsRef.current.rivalBoss), rivalName: optsRef.current.rivalBoss?.name,
+          visuals: session.song.visuals,
         });
         maniaRenderer.resize(app.screen.width, app.screen.height); maniaRendererRef.current = maniaRenderer;
         app.stage.addChild(maniaRenderer.root);
@@ -195,11 +197,11 @@ export function useGameplayController(opts: GameplayControllerOptions) {
                 if (ns.state === 'pending' || ns.state === 'holding') activeNoteIds.add(ns.note.id);
                 if (ns.state === 'holding') { heldNoteIds.add(ns.note.id); heldLanesScratch.push(ns.note.lane); }
               }
-              callbacks.stepFrame(dt, heldLanesScratch, null, false);
+              callbacks.stepFrame(dt, heldLanesScratch, null, false, songMs);
               const frame: ExtManiaFrame = {
                 notes: maniaNotes, activeNoteIds, heldNoteIds, snapshot: snap, scrollPosFn, dtSeconds: dt, bassEnergy,
                 timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm, hidden: session.mods.hidden,
-                goldNoteIds, feverIntensity: callbacks.getFeverIntensity(),
+                goldNoteIds, feverIntensity: callbacks.getFeverIntensity(), duelState: callbacks.getLiveHud().duel,
               };
               try { maniaRenderer.update(frame); } catch (err) { logOnce('[keyfall] mania render error:', err); }
               pushHud(snap, now);
@@ -212,7 +214,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
               const extStd = stdEngine as ExtStdEngine;
               const spin = extStd.getActiveSpinnerState?.() ?? null;
               const tracking = extStd.isTrackingSlider?.() ?? false;
-              callbacks.stepFrame(dt, heldLanesScratch, stdEngine.cursor, tracking);
+              callbacks.stepFrame(dt, heldLanesScratch, stdEngine.cursor, tracking, songMs);
               const stdFrame: ExtStdFrame = {
                 objects: stdObjects, completedIds, snapshot: snap, cursor: stdEngine.cursor, dtSeconds: dt, bassEnergy,
                 spinnerRpm: spin?.rpm ?? 0, spinnerProgress: spin?.progress ?? 0, activeSliderTracking: tracking,
