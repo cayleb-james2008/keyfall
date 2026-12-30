@@ -3,6 +3,8 @@ import { Film, Play, Plus } from 'lucide-react';
 import type { DifficultySummary, SongSummary } from '../types/beatmap';
 import type { GradeType } from '../types/replay';
 import { GameHudNav } from './GameHudNav';
+import { SovereignCommStrip } from './SovereignCommStrip';
+import { getEditJourneyWhisper } from '../lore/sovereignSpeech';
 import type { StudioView } from './TopbarCircuitPill';
 import { formatIntensityTier, formatMapperLabel, formatStarRange, formatStars, formatTime, gradeColor } from './format';
 
@@ -137,7 +139,14 @@ export function EditsHubView({
               </div>
 
               <h1 className="kf-edits-title">{selectedSong.title}</h1>
-              <p style={{ margin: '2px 0 0', fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--gold)' }}>Woven by the Veiled Sovereign</p>
+              <SovereignCommStrip
+                kicker="THE VEILED SOVEREIGN · EDIT WEAVER"
+                message={getEditJourneyWhisper(selectedSong)}
+                audioReactive
+                onOpenCodex={onOpenCodex}
+                compact
+                testId="edits-sovereign-comm"
+              />
 
               <div className="kf-edits-meta tabular">
                 <span><strong>{chapters.length}</strong> chapters</span>

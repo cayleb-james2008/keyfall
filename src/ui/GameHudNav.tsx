@@ -68,7 +68,7 @@ export function GameHudNav({
         ) : null}
         {onOpenCodex && (
           <button type="button" className="kf-hud-chip kf-sovereign-chip" data-testid="nav-codex" onClick={onOpenCodex} title="Open the Sovereign Codex">
-            <img src="/mascot/sovereign-seal.webp" alt="" className="kf-sovereign-chip-seal" />
+            <img src="/mascot/sovereign-emblem.webp" alt="" className="kf-sovereign-chip-seal" />
             <span>Codex</span>
           </button>
         )}

@@ -4,6 +4,8 @@ import type { EraNumber } from '../incremental/types';
 import { getCutsceneScript } from '../incremental/cutscenes';
 import { resolveEraTrack } from '../incremental/rivalTracks';
 import { cutsceneAudio } from '../audio/cutsceneAudio';
+import { SOVEREIGN_ASSETS, speakerToHoloCharacter } from '../lore/sovereignSpeech';
+import { SovereignHologram } from './SovereignHologram';
 import '../styles/cutscene.css';
 
 export interface CutsceneOverlayProps {
@@ -60,6 +62,7 @@ export function CutsceneOverlay({ era, songs, reduceMotion = false, volume = 0.7
   const script = era ? getCutsceneScript(era) : null;
   const boundTrack = era ? resolveEraTrack(era, songs ?? []) : null;
   const coverUrl = boundTrack?.coverUrl || script?.plateUrl || '/covers/overpass.jpg';
+  const bgPlateUrl = era === 1 ? SOVEREIGN_ASSETS.throneBackdrop : coverUrl;
   const [beatIdx, setBeatIdx] = useState(0);
   const [visibleChars, setVisibleChars] = useState(0);
 
@@ -89,7 +92,7 @@ export function CutsceneOverlay({ era, songs, reduceMotion = false, volume = 0.7
     const timer = window.setInterval(() => {
       shown += 1;
       setVisibleChars(shown);
-      if (beat.text[shown - 1] && beat.text[shown - 1] !== ' ') cutsceneAudio.playDialogueTick(activeAccent);
+      if (beat.text[shown - 1] && beat.text[shown - 1] !== ' ') cutsceneAudio.playDialogueTick(activeAccent, beat.speaker);
       if (shown >= beat.text.length) window.clearInterval(timer);
     }, Math.max(16, Math.round(1000 / CHARS_PER_SEC)));
     return () => window.clearInterval(timer);
@@ -164,6 +167,7 @@ export function CutsceneOverlay({ era, songs, reduceMotion = false, volume = 0.7
 
   const progressPct = ((beatIdx + 1) / script.beats.length) * 100;
   const shownText = reduceMotion ? fullText : fullText.slice(0, visibleChars);
+  const holoChar = speakerToHoloCharacter(beat.speaker);
 
   return (
     <div
@@ -181,7 +185,7 @@ export function CutsceneOverlay({ era, songs, reduceMotion = false, volume = 0.7
       }}
     >
       <div className="kf-cs-plate-wrap" aria-hidden="true">
-        <img className="kf-cs-plate" src={coverUrl} alt="" />
+        <img className={`kf-cs-plate${era === 1 ? ' kf-cs-plate--crisp' : ''}`} src={bgPlateUrl} alt="" />
         <div className="kf-cs-vignette" />
         <div className="kf-cs-grid-accent" />
       </div>
@@ -204,20 +208,32 @@ export function CutsceneOverlay({ era, songs, reduceMotion = false, volume = 0.7
       </header>
 
       <div className="kf-cs-center">
-        <div className="kf-cs-sleeve">
-          <img className="kf-cs-sleeve-art" src={coverUrl} alt="" />
-          <div className="kf-cs-sleeve-meta">
-            <span className="kf-cs-sleeve-kicker tabular">
-              STAGE 0{script.era} · {boundTrack ? boundTrack.diffLabel : script.subtitle}
-            </span>
-            <span className="kf-cs-sleeve-title">{boundTrack ? boundTrack.trackTitle : script.title}</span>
-            {boundTrack && (
+        <div className="kf-cs-holo-stage">
+          <SovereignHologram
+            size="hero"
+            character={holoChar}
+            mood={isTyping ? 'speaking' : 'vigil'}
+            speaking={isTyping}
+            speakingChar={fullText[visibleChars - 1]}
+            charIndex={visibleChars}
+            showPedestal
+            reduceMotion={reduceMotion}
+          />
+        </div>
+        {boundTrack && (
+          <div className="kf-cs-sleeve">
+            <img className="kf-cs-sleeve-art" src={coverUrl} alt="" />
+            <div className="kf-cs-sleeve-meta">
+              <span className="kf-cs-sleeve-kicker tabular">
+                STAGE 0{script.era} · {boundTrack.diffLabel}
+              </span>
+              <span className="kf-cs-sleeve-title">{boundTrack.trackTitle}</span>
               <span className="kf-cs-sleeve-artist">
                 {boundTrack.song.artist} · {boundTrack.stars.toFixed(2)}★
               </span>
-            )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <section className="kf-cs-console" onClick={handleAdvance}>

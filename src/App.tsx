@@ -251,7 +251,7 @@ export function App() {
         <CircuitHubView
           songs={songs} reduceMotion={store.reduceMotion} onChangeView={handleChangeView} onOpenCutscene={circuit.openCutscene}
           onChallengeRival={handleChallengeRival} circuitEnabled={store.circuitEnabled} onToggleCircuit={toggleCircuit}
-          onOpenSkinModal={() => setSkinOpen(true)} onOpenSettingsModal={() => setSettingsOpen(true)}
+          onOpenSkinModal={() => setSkinOpen(true)} onOpenSettingsModal={() => setSettingsOpen(true)} onOpenCodex={() => setCodexOpen(true)}
         />
       )}
       {phase === 'menu' && activeView === 'builder' && (
@@ -288,7 +288,7 @@ export function App() {
       <StitchEditsModal open={stitchOpen} onClose={() => setStitchOpen(false)} onSongAdded={(id) => void refreshLibrary(id)} />
       <SkinForgeModal open={skinOpen} skins={allSkins} activeSkinId={activeSkin.id} reduceMotion={store.reduceMotion} extractFromImage={extractSkin} onSelectSkin={store.setActiveSkinId} onAddSkin={store.upsertCustomSkin} onClose={() => setSkinOpen(false)} />
       <SettingsModal open={settingsOpen} values={settingsValues} onChange={(patch) => applySettingsPatch(store, patch)} onClose={() => setSettingsOpen(false)} />
-      <SovereignCodexModal open={codexOpen} onClose={() => setCodexOpen(false)} bestScores={store.bestScores} currentEra={useCircuitStore.getState().currentEra} />
+      <SovereignCodexModal open={codexOpen} onClose={() => setCodexOpen(false)} bestScores={store.bestScores} currentEra={useCircuitStore.getState().currentEra} reduceMotion={store.reduceMotion} />
     </div>
   );
 }

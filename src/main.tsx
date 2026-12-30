@@ -16,6 +16,7 @@ import './styles/settings.css';
 import './styles/editsHub.css';
 import './styles/editCinema.css';
 import './styles/sanctum.css';
+import './styles/hologram.css';
 import { App } from './App';
 
 const rootEl = document.getElementById('root');

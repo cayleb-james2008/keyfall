@@ -35,6 +35,10 @@
   filter: blur(34px) brightness(0.32) saturate(1.18);
 }
 
+.kf-cs-plate--crisp {
+  filter: brightness(0.55) contrast(1.06);
+}
+
 .kf-cs-vignette {
   position: absolute;
   inset: 0;
@@ -73,8 +77,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 24px;
+  gap: clamp(22px, 4vw, 56px);
+  padding: 0 28px;
   flex: 1;
+}
+
+.kf-cs-holo-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: none;
 }
 
 .kf-cs-sleeve {
@@ -194,71 +206,10 @@
 @media (max-width: 680px) {
   .kf-cs-topbar { padding: 14px 16px; }
   .kf-cs-era-sub, .kf-cs-hints { display: none; }
-  .kf-cs-center {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 24px;
-  flex: 1;
-}
-
-.kf-cs-sleeve {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 18px 24px 18px 18px;
-  border-radius: var(--radius);
-  border: 1px solid var(--hairline-strong);
-  background: rgba(8, 8, 12, 0.72);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
-  max-width: min(740px, 100%);
-}
-
-.kf-cs-sleeve-art {
-  width: clamp(140px, 22vh, 220px);
-  aspect-ratio: 1;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline-strong);
-  object-fit: cover;
-  display: block;
-  flex: none;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.7);
-}
-
-.kf-cs-sleeve-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.kf-cs-sleeve-kicker {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--cs-accent);
-}
-
-.kf-cs-sleeve-title {
-  font-family: var(--font-display);
-  font-size: clamp(22px, 2.8vw, 34px);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-}
-
-.kf-cs-sleeve-artist {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.kf-cs-console { width: calc(100vw - 24px); margin-bottom: 16px; padding: 14px 16px; }
+  .kf-cs-center { flex-direction: column; gap: 16px; padding: 0 16px; }
+  .kf-cs-sleeve { padding: 12px 16px 12px 12px; gap: 14px; }
+  .kf-cs-sleeve-art { width: 88px; }
+  .kf-cs-sleeve-title { font-size: 18px; }
+  .kf-cs-console { width: calc(100vw - 24px); margin-bottom: 16px; padding: 14px 16px; }
   .kf-cs-dialogue { font-size: 14.5px; }
 }
