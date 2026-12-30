@@ -1,6 +1,6 @@
 import type { ModFlags, ParsedBeatmap, SongSummary } from '../types/beatmap';
 import type { GameResult, GameSnapshot, JudgmentType } from '../types/replay';
-import type { SkinConfig } from '../types/skin';
+import type { SkinConfig, VisualMode } from '../types/skin';
 import type { AudioEngine } from '../audio/audioEngine';
 import type { ManiaRenderer } from '../render/maniaRenderer';
 import type { StdRenderOptions, StdRenderer } from '../render/stdRenderer';
@@ -36,10 +36,39 @@ export const EMPTY_LIVE_HUD: LiveIncrementalHudState = {
   shieldLeft: 0, shieldMax: 0, rivalHp: 0, rivalMaxHp: 0, rivalBroken: false,
 };
 
+import { formatAccuracy, formatScore } from './format';
+
+export interface HudDomRefs {
+  progressFillRef: React.RefObject<HTMLDivElement | null>;
+  hpFillRef: React.RefObject<HTMLDivElement | null>;
+  hpValRef: React.RefObject<HTMLSpanElement | null>;
+  scoreRef: React.RefObject<HTMLDivElement | null>;
+  accRef: React.RefObject<HTMLSpanElement | null>;
+  fpsRef: React.RefObject<HTMLSpanElement | null>;
+}
+
+export function paintHudDom(refs: HudDomRefs, snap: GameSnapshot, fps: number, avgMs: number, updateFps: boolean): void {
+  const pct = Math.max(0, Math.min(100, snap.progress * 100));
+  const hp = Math.max(0, Math.min(100, snap.hp));
+  if (refs.progressFillRef.current) refs.progressFillRef.current.style.width = `${pct.toFixed(1)}%`;
+  if (refs.hpFillRef.current) {
+    refs.hpFillRef.current.style.width = `${hp.toFixed(1)}%`;
+    refs.hpFillRef.current.dataset.low = hp < 30 ? 'true' : 'false';
+  }
+  if (refs.hpValRef.current) {
+    refs.hpValRef.current.textContent = `${Math.round(hp)}%`;
+    refs.hpValRef.current.dataset.low = hp < 30 ? 'true' : 'false';
+  }
+  if (refs.scoreRef.current) refs.scoreRef.current.textContent = formatScore(snap.score);
+  if (refs.accRef.current) refs.accRef.current.textContent = formatAccuracy(snap.accuracy);
+  if (updateFps && refs.fpsRef.current) refs.fpsRef.current.textContent = `${Math.round(fps)} FPS · ${avgMs.toFixed(1)}ms`;
+}
+
 export interface GameplayControllerOptions {
   session: GameplaySession | null; skin: SkinConfig;
   keybinds: [string, string, string, string]; stdKeybinds: [string, string];
   scrollSpeed: number; upscroll: boolean; laneCoverPct: number; bgDimPct: number;
+  visualMode?: VisualMode;
   audioOffsetMs: number; masterVolume: number; musicVolume: number; hitsoundVolume: number;
   reduceMotion: boolean; paused: boolean; audioEngine: AudioEngine;
   gameplayModifiers?: Partial<LiveGameplayModifiers>;
@@ -66,6 +95,8 @@ export type ExtManiaRenderer = ManiaRenderer & {
   triggerChainArc?: () => void;
   triggerShieldBreak?: (lane: number) => void;
   fireDuelBolt?: (fromPlayer: boolean, isGold?: boolean) => void;
+  setVideoActive?: (active: boolean) => void;
+  setVisualMode?: (mode: VisualMode) => void;
 };
 
 export type ExtStdRenderer = Omit<StdRenderer, 'setOptions'> & {
@@ -74,6 +105,8 @@ export type ExtStdRenderer = Omit<StdRenderer, 'setOptions'> & {
   triggerCircleExpand?: (x: number, y: number, colorHex: string, radius: number) => void;
   triggerPulsePop?: (x: number, y: number, text: string, isGold?: boolean) => void;
   triggerShieldBreak?: (x: number, y: number) => void;
+  setVideoActive?: (active: boolean) => void;
+  setVisualMode?: (mode: VisualMode) => void;
 };
 
 export type ExtStdEngine = StdEngine & {

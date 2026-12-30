@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { StdObject, TimingPoint, Vec2 } from '../types/beatmap';
 import type { JudgmentType } from '../types/replay';
+import type { VisualMode } from '../types/skin';
 import { clamp, hexToNumber, KF_CYAN, KF_HIGHWAY, KF_INK, KF_VERMILION } from './colorUtils';
 import { HitErrorBar } from './hitErrorBar';
 import { KF_GOLD, LiveIncrementalFx } from './liveIncrementalFx';
@@ -19,6 +20,9 @@ import { StdKeyOverlay } from './stdKeyOverlay';
 export interface StdRenderFrame extends BaseStdRenderFrame {
   goldNoteIds?: ReadonlySet<number>;
   feverIntensity?: number;
+  midEnergy?: number;
+  highEnergy?: number;
+  fftBins?: Uint8Array;
 }
 export type { StdRenderOptions } from './stdDrawHelpers';
 
@@ -56,12 +60,12 @@ export class StdRenderer {
   private pfScale = 1; private pfX = 0; private pfY = 0;
   private width = 1280; private height = 720;
   private spinnerAngle = 0; private cursorScale = 1; private prevCursorPressed = false;
-  private followScale = 1.54; private externalHitSignaled = false; private prevFever = 0;
+  private followScale = 1.54; private externalHitSignaled = false; private lastFeverBucket = -1;
 
   constructor(options: StdRenderOptions) {
     this.opts = {
       skin: options.skin, stdKeyLabels: options.stdKeyLabels ?? ['W', 'E'],
-      bgDim: options.bgDim ?? 0.8, reduceMotion: options.reduceMotion ?? false,
+      bgDim: options.bgDim ?? 0.72, reduceMotion: options.reduceMotion ?? false,
       ar: options.ar ?? 8.5, cs: options.cs ?? 4,
       coverUrl: options.coverUrl, timingPoints: options.timingPoints, bpm: options.bpm,
     };
@@ -88,6 +92,9 @@ export class StdRenderer {
     );
     this.resize(this.width, this.height);
   }
+
+  public setVideoActive(active: boolean): void { this.backdrop.setVideoActive(active); }
+  public setVisualMode(mode: VisualMode): void { this.backdrop.setVisualMode(mode); }
 
   public triggerHit(x: number, y: number, judgment: JudgmentType, isSliderTick = false): void {
     this.externalHitSignaled = true;
@@ -162,7 +169,7 @@ export class StdRenderer {
     this.backdrop.resize(this.width, this.height, this.opts.skin.colors.stageBg, this.opts.bgDim);
     this.backdrop.setPlayfieldRect(this.pfX - 12 * this.pfScale, this.pfY - 12 * this.pfScale, pfW + 24 * this.pfScale, pfH + 24 * this.pfScale, 16, 16);
     drawStdPlayfieldFrame(this.frameGfx);
-    this.prevFever = 0;
+    this.lastFeverBucket = 0;
 
     const pfBottom = this.pfY + pfH + 12 * this.pfScale;
     const errorY = Math.min(this.height - 34, Math.max(pfBottom + 64, this.height - 42));
@@ -181,17 +188,20 @@ export class StdRenderer {
     const approachCol = hexToNumber(this.opts.skin.colors.approachRing, KF_CYAN);
     const pulse = this.opts.reduceMotion ? 0 : clamp(frame.bassEnergy ?? 0, 0, 1);
     const fever = clamp(frame.feverIntensity ?? 0, 0, 1);
+    const feverBucket = Math.round(fever * 10);
 
-    if (fever > 0.05 || this.prevFever > 0.05) {
+    if (feverBucket !== this.lastFeverBucket) {
       drawStdPlayfieldFrame(this.frameGfx);
-      if (fever > 0.05) {
-        this.frameGfx.roundRect(-12, -12, 536, 408, 4).stroke({ width: 2.2, color: fever > 0.65 ? KF_GOLD : KF_VERMILION, alpha: clamp(0.24 + fever * 0.6, 0.24, 0.84) });
+      if (feverBucket > 0) {
+        this.frameGfx.roundRect(-12, -12, 536, 408, 4).stroke({
+          width: 2.2, color: fever > 0.65 ? KF_GOLD : KF_VERMILION, alpha: clamp(0.24 + fever * 0.6, 0.24, 0.84),
+        });
       }
-      this.prevFever = fever;
+      this.lastFeverBucket = feverBucket;
     }
 
     this.backdrop.syncTexture(this.textures.stageBackdrop);
-    this.backdrop.update(pulse, now, dt);
+    this.backdrop.update(pulse, now, dt, this.opts.reduceMotion ? 0 : frame.midEnergy, frame.fftBins, frame.highEnergy);
 
     const isTracking = Boolean(frame.activeSliderTracking), targetFollow = isTracking ? 1.72 : 1.54;
     this.followScale = this.opts.reduceMotion ? targetFollow : this.followScale + (targetFollow - this.followScale) * (1 - Math.exp(-dt * 18));

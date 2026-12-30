@@ -1,4 +1,4 @@
-import type { Graphics } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import type { TimingPoint } from '../types/beatmap';
 import { KF_INK } from './colorUtils';
 
@@ -9,12 +9,29 @@ interface RedSection {
   meter: number;
 }
 
-const MAX_BARLINES_PER_FRAME = 160;
+const BARLINE_POOL_SIZE = 32;
 
+/**
+ * Zero-GC sprite-pooled beat barlines. Uses 32 pre-allocated `Sprite(Texture.WHITE)` instances
+ * so every frame updates transform/alpha with ZERO `Graphics.clear()` or geometry rebuilds.
+ */
 export class BeatBarlines {
+  public readonly container = new Container();
+  private readonly pool: Sprite[] = [];
   private lastTimingRef: readonly TimingPoint[] | undefined;
   private lastBpm: number | undefined;
   private sections: RedSection[] = [];
+
+  constructor() {
+    this.container.eventMode = 'none';
+    for (let i = 0; i < BARLINE_POOL_SIZE; i++) {
+      const sp = new Sprite(Texture.WHITE);
+      sp.tint = KF_INK;
+      sp.visible = false;
+      this.pool.push(sp);
+      this.container.addChild(sp);
+    }
+  }
 
   syncTiming(timingPoints?: readonly TimingPoint[], bpm?: number): void {
     if (timingPoints === this.lastTimingRef && bpm === this.lastBpm) return;
@@ -55,7 +72,6 @@ export class BeatBarlines {
   }
 
   draw(
-    g: Graphics,
     songTimeMs: number,
     scrollPosFn: (timeMs: number) => number,
     nowPos: number,
@@ -68,6 +84,8 @@ export class BeatBarlines {
     upscroll: boolean,
   ): void {
     const secs = this.sections;
+    const pool = this.pool;
+    for (let i = 0; i < pool.length; i++) pool[i].visible = false;
     if (secs.length === 0 || pxPerMs <= 0.001) return;
 
     const dir = upscroll ? 1 : -1;
@@ -75,9 +93,11 @@ export class BeatBarlines {
     const minTimeMs = songTimeMs - 300;
     const maxForwardMs = Math.min(14000, Math.max(2400, ((spanPx + 160) / pxPerMs) * 2.2));
     const maxTimeMs = songTimeMs + maxForwardMs;
+    const lineW = Math.max(1, stageW - 2);
+    const lineX = stageX + 1;
 
     let drawn = 0;
-    for (let s = 0; s < secs.length && drawn < MAX_BARLINES_PER_FRAME; s++) {
+    for (let s = 0; s < secs.length && drawn < BARLINE_POOL_SIZE; s++) {
       const sec = secs[s];
       if (sec.endMs < minTimeMs) continue;
       if (sec.startMs > maxTimeMs) break;
@@ -90,29 +110,24 @@ export class BeatBarlines {
       const lastBeat = Math.floor((secMax - sec.startMs) / sec.beatLengthMs);
       const meter = sec.meter;
 
-      for (let b = firstBeat; b <= lastBeat && drawn < MAX_BARLINES_PER_FRAME; b++) {
+      for (let b = firstBeat; b <= lastBeat && drawn < BARLINE_POOL_SIZE; b++) {
         const beatTimeMs = sec.startMs + b * sec.beatLengthMs;
         const delta = (scrollPosFn(beatTimeMs) - nowPos) * pxPerMs;
         const y = receptorY + dir * delta;
         if (y < clipMinY || y > clipMaxY) continue;
 
         const isDownbeat = ((b % meter) + meter) % meter === 0;
-        const py = Math.round(y) + 0.5;
-        if (isDownbeat) {
-          g.moveTo(stageX + 1, py).lineTo(stageX + stageW - 1, py).stroke({
-            width: 1.5,
-            color: KF_INK,
-            alpha: 0.26,
-          });
-        } else {
-          g.moveTo(stageX + 1, py).lineTo(stageX + stageW - 1, py).stroke({
-            width: 1,
-            color: KF_INK,
-            alpha: 0.1,
-          });
-        }
-        drawn++;
+        const sp = pool[drawn++];
+        sp.position.set(lineX, Math.round(y));
+        sp.width = lineW;
+        sp.height = isDownbeat ? 1.5 : 1;
+        sp.alpha = isDownbeat ? 0.28 : 0.1;
+        sp.visible = true;
       }
     }
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
   }
 }

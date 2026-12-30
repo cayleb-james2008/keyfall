@@ -12,16 +12,14 @@ interface SkinLibraryGridProps {
 
 const FILTERS: ReadonlyArray<{ id: SkinFilterId; label: string }> = [
   { id: 'all', label: 'All' },
-  { id: 'bar', label: 'Bars' },
-  { id: 'orb', label: 'Orbs' },
-  { id: 'arrow', label: 'Arrows' },
   { id: 'diamond', label: 'Diamonds' },
+  { id: 'orb', label: 'Circles' },
   { id: 'art', label: 'Art Packs' },
 ];
 
 const SHAPE_LABELS: Record<NoteShape, string> = {
   bar: 'Bar',
-  orb: 'Orb',
+  orb: 'Circle',
   arrow: 'Arrow',
   diamond: 'Diamond',
 };

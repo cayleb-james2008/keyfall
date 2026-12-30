@@ -1,13 +1,13 @@
 import type { Graphics, Sprite } from 'pixi.js';
 import type { ManiaNote, SongVisualSpec, TimingPoint } from '../types/beatmap';
 import type { GameSnapshot, JudgmentType } from '../types/replay';
-import type { SkinConfig } from '../types/skin';
-import { clamp, hexToNumber, JUDGMENT_COLORS, KF_CYAN, KF_HIGHWAY, KF_INK, KF_VERMILION } from './colorUtils';
+import type { SkinConfig, StageLayoutStyle } from '../types/skin';
+import { clamp, hexToNumber, JUDGMENT_COLORS, KF_CYAN, KF_HIGHWAY, KF_INK } from './colorUtils';
 import { KF_GOLD } from './liveIncrementalFx';
 import type { ParticleSystem } from './particleSystem';
-import type { SkinTexturePack } from './skinTextures';
-
 import type { DuelRenderState } from './rivalHighway';
+import type { SkinTexturePack } from './skinTextures';
+import { computeLaneCenterX } from './stageLayouts';
 
 export interface ManiaRenderOptions {
   skin: SkinConfig;
@@ -27,6 +27,7 @@ export interface ManiaRenderOptions {
 
 export interface ManiaRenderFrame {
   notes: readonly ManiaNote[];
+  startIdx?: number;
   activeNoteIds?: ReadonlySet<number>;
   heldNoteIds?: ReadonlySet<number>;
   goldNoteIds?: ReadonlySet<number>;
@@ -37,6 +38,8 @@ export interface ManiaRenderFrame {
   dtSeconds: number;
   bassEnergy?: number;
   midEnergy?: number;
+  highEnergy?: number;
+  fftBins?: Uint8Array;
   hidden?: boolean;
   timingPoints?: readonly TimingPoint[];
   bpm?: number;
@@ -44,6 +47,7 @@ export interface ManiaRenderFrame {
 
 export interface ManiaNoteDrawCtx {
   notes: readonly ManiaNote[];
+  startIdx?: number;
   activeNoteIds?: ReadonlySet<number>;
   heldNoteIds?: ReadonlySet<number>;
   goldNoteIds?: ReadonlySet<number>;
@@ -52,6 +56,7 @@ export interface ManiaNoteDrawCtx {
   capPool: Sprite[];
   textures: SkinTexturePack;
   skin: SkinConfig;
+  layoutStyle?: StageLayoutStyle;
   particles: ParticleSystem;
   stageX: number;
   laneW: number;
@@ -69,39 +74,6 @@ export interface ManiaNoteDrawCtx {
   heldLanesOut?: [boolean, boolean, boolean, boolean];
 }
 
-export function drawManiaHighwayFrame(
-  g: Graphics, stageX: number, stageW: number, laneW: number,
-  height: number, receptorY: number, pulse: number, feverIntensity = 0,
-): void {
-  g.clear();
-  const x0 = stageX, x1 = x0 + stageW, fever = clamp(feverIntensity, 0, 1);
-
-  g.rect(x0, 0, stageW, height).fill({ color: KF_HIGHWAY, alpha: 0.94 });
-  for (let i = 1; i < 4; i++) {
-    const lx = x0 + i * laneW + 0.5;
-    g.moveTo(lx, 0).lineTo(lx, height).stroke({ width: 1, color: KF_INK, alpha: 0.06 });
-  }
-
-  const ry = Math.round(receptorY) + 0.5;
-  g.moveTo(x0 + 1, ry).lineTo(x1 - 1, ry).stroke({
-    width: 1, color: fever > 0.05 ? KF_GOLD : KF_INK, alpha: fever > 0.05 ? 0.34 + fever * 0.3 : 0.24,
-  });
-
-  if (fever > 0.05) {
-    const glowCol = fever > 0.65 ? KF_GOLD : KF_VERMILION;
-    const glowA = clamp(0.18 + fever * 0.28 + pulse * 0.1, 0.18, 0.56);
-    g.moveTo(x0 - 1, 0).lineTo(x0 - 1, height).stroke({ width: 4, color: KF_VERMILION, alpha: glowA * 0.55 });
-    g.moveTo(x1 + 1, 0).lineTo(x1 + 1, height).stroke({ width: 4, color: KF_VERMILION, alpha: glowA * 0.55 });
-    const railA = clamp(0.38 + fever * 0.5, 0.38, 0.9);
-    g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1.5, color: glowCol, alpha: railA });
-    g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1.5, color: glowCol, alpha: railA });
-  } else {
-    const railAlpha = clamp(0.16 + pulse * 0.14, 0.16, 0.32);
-    g.moveTo(x0 - 0.5, 0).lineTo(x0 - 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
-    g.moveTo(x1 + 0.5, 0).lineTo(x1 + 0.5, height).stroke({ width: 1, color: KF_INK, alpha: railAlpha });
-  }
-}
-
 export function drawManiaLaneCover(
   g: Graphics, stageX: number, stageW: number, height: number, laneCoverPct: number, upscroll: boolean,
 ): void {
@@ -115,27 +87,42 @@ export function drawManiaLaneCover(
 }
 
 export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
-  const { notesPool, bodyPool, capPool, skin, laneW, stageX, receptorY, recH, clipMinY, clipMaxY, height, dir, pxPerMs, nowPos, scrollPosFn } = ctx;
+  const {
+    notes, notesPool, bodyPool, capPool, skin, laneW, stageX, receptorY, recH,
+    clipMinY, clipMaxY, height, dir, pxPerMs, nowPos, scrollPosFn, layoutStyle,
+  } = ctx;
   for (let i = 0; i < notesPool.length; i++) notesPool[i].visible = false;
   for (let i = 0; i < bodyPool.length; i++) bodyPool[i].visible = false;
   for (let i = 0; i < capPool.length; i++) capPool[i].visible = false;
-  if (ctx.heldLanesOut) { ctx.heldLanesOut[0] = ctx.heldLanesOut[1] = ctx.heldLanesOut[2] = ctx.heldLanesOut[3] = false; }
+  if (ctx.heldLanesOut) {
+    ctx.heldLanesOut[0] = ctx.heldLanesOut[1] = ctx.heldLanesOut[2] = ctx.heldLanesOut[3] = false;
+  }
 
   const maxAllowedW = Math.round(laneW * 0.86);
-  const maxNoteW = Math.min(maxAllowedW, Math.round(laneW * (skin.shape === 'bar' ? 0.86 : 0.78)));
-  const noteH = skin.shape === 'bar' ? Math.max(16, Math.round(laneW * 0.3 * skin.noteHeightRatio)) : maxNoteW;
+  const maxNoteW = Math.min(maxAllowedW, Math.round(laneW * 0.82));
+  const noteH = maxNoteW;
   const pastLimitPx = recH * 0.55;
+  const farLimitPx = height + 140;
+  const start = ctx.startIdx !== undefined ? Math.max(0, ctx.startIdx) : 0;
 
   let nIdx = 0, bIdx = 0, cIdx = 0;
-  for (let i = 0; i < ctx.notes.length; i++) {
-    const note = ctx.notes[i];
+  let consecutiveBeyond = 0;
+
+  for (let i = start; i < notes.length; i++) {
+    const note = notes[i];
     if (ctx.activeNoteIds && !ctx.activeNoteIds.has(note.id)) continue;
     const headDelta = (scrollPosFn(note.timeMs) - nowPos) * pxPerMs;
+    if (headDelta > farLimitPx) {
+      // Notes are sorted by timeMs; tolerate brief SV slowdowns then break O(visible).
+      if (++consecutiveBeyond > 24) break;
+      continue;
+    }
+    consecutiveBeyond = 0;
     const tailDelta = (scrollPosFn(note.endTimeMs ?? note.timeMs) - nowPos) * pxPerMs;
-    if (headDelta > height + 120 || tailDelta < -pastLimitPx) continue;
+    if (tailDelta < -pastLimitPx) continue;
 
     const lane = clamp(note.lane, 0, 3) as 0 | 1 | 2 | 3;
-    const cx = stageX + lane * laneW + laneW / 2;
+    const cx = computeLaneCenterX(lane, stageX, laneW, layoutStyle);
     const headY = receptorY + dir * headDelta;
     const tailY = receptorY + dir * tailDelta;
     const hiddenAlpha = ctx.hidden ? clamp(1 - Math.max(0, 120 - headDelta) / 90, 0, 1) : 1;
@@ -163,13 +150,13 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
         const cap = capPool[cIdx++];
         cap.texture = ctx.textures.lnCaps[lane];
         cap.width = Math.round(laneW * (isHeld ? 0.82 : 0.78));
-        cap.height = Math.max(10, Math.round(noteH * 0.68));
+        cap.height = Math.max(10, Math.round(noteH * 0.28));
         cap.position.set(cx, tailY);
         cap.tint = isGold ? KF_GOLD : 0xffffff;
         cap.alpha = hiddenAlpha * tailFade;
         cap.visible = true;
       }
-      if (isHeld && !ctx.reduceMotion && Math.random() < 0.48) {
+      if (isHeld && !ctx.reduceMotion && Math.random() < 0.44) {
         ctx.particles.spawnHoldFlame(cx, receptorY, isGold ? KF_GOLD : hexToNumber(skin.colors.lanes[lane]));
       }
     }
@@ -198,21 +185,22 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
 export function emitManiaHitParticles(
   particles: ParticleSystem, cx: number, receptorY: number, laneW: number,
   laneCol: number, judgment: JudgmentType, isHoldTail: boolean, isGold = false,
+  shape: 'diamond' | 'orb' | 'bar' = 'orb',
 ): void {
   if (judgment === 'MISS') return;
   if (isGold) {
-    particles.spawnDualRing(cx, receptorY, KF_GOLD, laneW * 0.36);
-    particles.spawnBurst(cx, receptorY, KF_GOLD, 16, 1.24, true);
+    particles.spawnDualRing(cx, receptorY, KF_GOLD, laneW * 0.31, shape);
+    particles.spawnBurst(cx, receptorY, KF_GOLD, 14, 1.15, true);
     return;
   }
   if (judgment === 'MAX') {
-    particles.spawnDualRing(cx, receptorY, KF_CYAN, laneW * (isHoldTail ? 0.27 : 0.31));
-    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 11 : 14, isHoldTail ? 0.96 : 1.12, true);
+    particles.spawnDualRing(cx, receptorY, KF_CYAN, laneW * (isHoldTail ? 0.25 : 0.29), shape);
+    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 9 : 11, isHoldTail ? 0.92 : 1.04, true);
   } else if (judgment === '300') {
-    particles.spawnRing(cx, receptorY, laneCol, laneW * 0.27);
-    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 8 : 10, 0.9, false);
+    particles.spawnRing(cx, receptorY, laneCol, laneW * 0.25, 0.2, shape);
+    particles.spawnBurst(cx, receptorY, laneCol, isHoldTail ? 7 : 9, 0.88, false);
   } else if (judgment === '200') {
-    particles.spawnBurst(cx, receptorY, JUDGMENT_COLORS['200'], 6, 0.72, false);
+    particles.spawnBurst(cx, receptorY, JUDGMENT_COLORS['200'], 5, 0.72, false);
   } else if (judgment === '100') {
     particles.spawnBurst(cx, receptorY, JUDGMENT_COLORS['100'], 4, 0.56, false);
   } else {

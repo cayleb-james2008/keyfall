@@ -115,8 +115,17 @@ function renderMania(ctx: CanvasRenderingContext2D, w: number, h: number, colors
     if (shape === 'bar') {
       roundedRect(ctx, Math.round(lx + 4) + 0.5, Math.round(receptorY - 7) + 0.5, Math.round(laneW - 8) - 1, 14, 3);
       ctx.stroke();
+    } else if (shape === 'diamond') {
+      const cx = lx + laneW / 2, r = Math.min(laneW * 0.34, 15.5);
+      ctx.beginPath();
+      ctx.moveTo(cx, receptorY - r); ctx.lineTo(cx + r, receptorY); ctx.lineTo(cx, receptorY + r); ctx.lineTo(cx - r, receptorY);
+      ctx.closePath(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, receptorY - r * 0.45); ctx.lineTo(cx + r * 0.45, receptorY); ctx.lineTo(cx, receptorY + r * 0.45); ctx.lineTo(cx - r * 0.45, receptorY);
+      ctx.closePath(); ctx.lineWidth = 1; ctx.stroke();
     } else {
       circlePath(ctx, lx + laneW / 2, receptorY, Math.min(laneW * 0.32, 15)); ctx.stroke();
+      circlePath(ctx, lx + laneW / 2, receptorY, Math.min(laneW * 0.18, 8.5)); ctx.lineWidth = 1; ctx.stroke();
     }
   }
 

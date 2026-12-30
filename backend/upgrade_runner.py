@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from .audio_ingest import safe_song_dir
+from .chart_ergonomics import polish_mania_chart
 from .jobs import get_job, gpu_semaphore
 from .library import load_song_meta, sort_and_relabel_difficulties
 from .map_qa import validate_and_repair
@@ -16,11 +17,11 @@ from .timing_analyzer import analyze_timing
 logger = logging.getLogger(__name__)
 
 UPGRADE_PLAN = [
-    ("mania", "Normal", "4K Normal", "mania-normal", 2.8, 0.15),
-    ("mania", "Hard", "4K Hard", "mania-hard", 4.2, 0.18),
-    ("mania", "Expert", "4K Expert", "mania-expert", 5.6, 0.22),
-    ("standard", "Normal", "Std Normal", "standard-normal", 3.2, None),
-    ("standard", "Hard", "Std Hard", "standard-hard", 4.8, None),
+    ("mania", "Normal", "4K Normal", "mania-normal", 1.8, 0.14),
+    ("mania", "Hard", "4K Hard", "mania-hard", 2.8, 0.18),
+    ("mania", "Expert", "4K Expert", "mania-expert", 3.9, 0.24),
+    ("standard", "Normal", "Std Normal", "standard-normal", 2.4, None),
+    ("standard", "Hard", "Std Hard", "standard-hard", 3.8, None),
 ]
 
 
@@ -60,7 +61,8 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
                     timing,
                     ln_ratio,
                 )
-                qa = validate_and_repair(res.osu_text, auto_repair=True)
+                raw_osu = polish_mania_chart(res.osu_text, _label) if mode == "mania" else res.osu_text
+                qa = validate_and_repair(raw_osu, auto_repair=True)
                 if not qa.valid or qa.object_count == 0:
                     raise RuntimeError(f"QA failed for {version}: {', '.join(qa.issues)}")
                 fname = f"{diff_id}.osu"
@@ -80,6 +82,7 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
         ordered = sort_and_relabel_difficulties(song_dir, new_diffs)
         meta["difficulties"] = ordered
         meta["engine"] = used_engine
+        meta["ergonomicV1"] = True
         job.push("Styling visuals", 0.95, "Crafting per-song visuals & custom skins...", song_id=song_id)
         meta = await asyncio.to_thread(enrich_song_meta, song_dir, meta)
         job.push(

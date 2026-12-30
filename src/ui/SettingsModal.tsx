@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import type { VisualMode } from '../types/skin';
 import { OffsetWizard } from './OffsetWizard';
 import { DEFAULT_STD_KEYS, SettingsKeybinds } from './SettingsKeybinds';
 
@@ -17,6 +18,7 @@ export interface SettingsValues {
   reduceMotion: boolean;
   circuitEnabled?: boolean;
   useMapSkins?: boolean;
+  visualMode?: VisualMode;
 }
 
 interface SettingsModalProps {
@@ -200,6 +202,21 @@ export function SettingsModal({ open, values, onChange, onClose }: SettingsModal
               >
                 On
               </button>
+            </div>
+          </div>
+
+          <div className="kf-field kf-field-span-2">
+            <span className="kf-field-label">Background Visuals</span>
+            <div className="kf-seg kf-seg--full" role="group" aria-label="Background visuals mode">
+              {([['video', 'Video + Glow'], ['album-glow', 'Album Glow'], ['minimal', 'Minimal']] as const).map(([mode, lbl]) => (
+                <button
+                  key={mode} type="button" data-testid={`setting-visual-${mode}`}
+                  aria-pressed={(values.visualMode ?? 'video') === mode} className="kf-seg-item"
+                  onClick={() => onChange({ visualMode: mode })}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
           </div>
         </div>

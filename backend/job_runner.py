@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from .audio_ingest import IngestError, ingest_upload, ingest_url, slugify
+from .chart_ergonomics import polish_mania_chart
 from .jobs import get_job, gpu_semaphore
 from .library import sort_and_relabel_difficulties
 from .map_qa import validate_and_repair
@@ -13,16 +14,17 @@ from .map_visuals import enrich_song_meta
 from .mapper_musical import generate_mania_dsp, generate_std_dsp
 from .mapper_neural import NeuralMapperError, generate_with_mapperatorinator
 from .timing_analyzer import analyze_timing
+from .video_visuals import fetch_song_video
 
 logger = logging.getLogger(__name__)
 
 TARGET_STARS = {
-    ("mania", "Normal"): 2.8,
-    ("mania", "Hard"): 4.2,
-    ("mania", "Expert"): 5.6,
-    ("standard", "Normal"): 3.2,
-    ("standard", "Hard"): 4.8,
-    ("standard", "Expert"): 6.0,
+    ("mania", "Normal"): 1.8,
+    ("mania", "Hard"): 2.8,
+    ("mania", "Expert"): 3.9,
+    ("standard", "Normal"): 2.4,
+    ("standard", "Hard"): 3.8,
+    ("standard", "Expert"): 4.9,
 }
 
 
@@ -37,6 +39,7 @@ async def run_generation_job(
     difficulties: list[str],
     engine_choice: str,
     style: str,
+    video_url: str | None = None,
 ) -> None:
     """Execute a full beatmap generation job with SSE status updates."""
     job = get_job(job_id)
@@ -129,6 +132,8 @@ async def run_generation_job(
                         osu_raw = gen.osu_text
                         actual_engine = gen.engine
 
+                    if mode == "mania":
+                        osu_raw = polish_mania_chart(osu_raw, diff_name)
                     qa = validate_and_repair(osu_raw, auto_repair=True)
                     if not qa.valid:
                         raise RuntimeError(
@@ -163,6 +168,7 @@ async def run_generation_job(
             "source": ingested.source,
             "sourceUrl": ingested.source_url,
             "engine": used_engine,
+            "ergonomicV1": True,
             "audioUrl": f"/api/library/{ingested.song_id}/audio",
             "coverUrl": f"/api/library/{ingested.song_id}/cover",
             "difficulties": diff_entries,
@@ -174,6 +180,17 @@ async def run_generation_job(
             song_id=ingested.song_id,
         )
         meta = await asyncio.to_thread(enrich_song_meta, ingested.song_dir, meta)
+        try:
+            await asyncio.to_thread(
+                fetch_song_video,
+                ingested.song_dir,
+                ingested.title,
+                ingested.artist,
+                ingested.source_url,
+                video_url,
+            )
+        except Exception as exc:
+            logger.warning("Non-fatal video fetch failed for %s: %s", ingested.song_id, exc)
         job.push(
             "Complete",
             1.0,

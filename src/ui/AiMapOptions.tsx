@@ -17,10 +17,12 @@ interface AiMapOptionsProps {
   engine: 'neural' | 'dsp';
   difficulties: string[];
   stylePreset: string;
+  videoUrl: string;
   onTargetMode: (m: 'mania' | 'std' | 'both') => void;
   onEngine: (e: 'neural' | 'dsp') => void;
   onToggleDiff: (d: string) => void;
   onStylePreset: (p: string) => void;
+  onVideoUrl: (v: string) => void;
 }
 
 export function AiMapOptions({
@@ -28,10 +30,12 @@ export function AiMapOptions({
   engine,
   difficulties,
   stylePreset,
+  videoUrl,
   onTargetMode,
   onEngine,
   onToggleDiff,
   onStylePreset,
+  onVideoUrl,
 }: AiMapOptionsProps) {
   return (
     <div className="kf-field-grid-2">
@@ -116,6 +120,18 @@ export function AiMapOptions({
           ))}
         </div>
       </div>
+
+      <label className="kf-field kf-field-span-2">
+        <span className="kf-field-label">Background Video / Edit Link (Optional)</span>
+        <input
+          type="url"
+          className="kf-input"
+          data-testid="ai-video-url-input"
+          placeholder="YouTube, TikTok, or Instagram edit URL"
+          value={videoUrl}
+          onChange={(e) => onVideoUrl(e.target.value)}
+        />
+      </label>
     </div>
   );
 }

@@ -83,7 +83,7 @@ export class ParticleSystem {
     }
   }
 
-  spawnRing(x: number, y: number, color: number, baseSize = 24, maxLife = 0.21): void {
+  spawnRing(x: number, y: number, color: number, baseSize = 24, maxLife = 0.21, shape: 'diamond' | 'orb' | 'bar' = 'orb'): void {
     if (this.reduceMotion) return;
     const s = this.acquire();
     s.active = true;
@@ -96,21 +96,23 @@ export class ParticleSystem {
     s.life = 0;
     s.maxLife = maxLife;
     s.color = color;
-    const hw = baseSize * 1.38;
-    const hh = Math.max(7, baseSize * 0.4);
+    const r = Math.min(34, baseSize * 0.92);
     s.g.clear();
-    s.g.roundRect(-hw, -hh, hw * 2, hh * 2, 4).stroke({ width: 2, color, alpha: 0.92 });
-    s.g.moveTo(-hw * 0.85, 0).lineTo(hw * 0.85, 0).stroke({ width: 1.5, color: 0xffffff, alpha: 0.78 });
+    if (shape === 'diamond') {
+      s.g.poly([0, -r, r, 0, 0, r, -r, 0]).stroke({ width: 2.2, color, alpha: 0.92 });
+    } else {
+      s.g.circle(0, 0, r).stroke({ width: 2.2, color, alpha: 0.92 });
+    }
     s.g.position.set(x, y);
-    s.g.scale.set(0.84);
+    s.g.scale.set(0.86);
     s.g.alpha = 0.92;
     s.g.visible = true;
   }
 
-  spawnDualRing(x: number, y: number, color: number, baseSize = 28): void {
+  spawnDualRing(x: number, y: number, color: number, baseSize = 26, shape: 'diamond' | 'orb' | 'bar' = 'orb'): void {
     if (this.reduceMotion) return;
-    this.spawnRing(x, y, color, baseSize * 1.12, 0.25);
-    this.spawnRing(x, y, KF_INK, baseSize * 0.78, 0.17);
+    this.spawnRing(x, y, color, baseSize * 1.0, 0.22, shape);
+    this.spawnRing(x, y, KF_INK, baseSize * 0.72, 0.16, shape);
   }
 
   spawnCircleRing(x: number, y: number, color: number, radius = 32, maxLife = 0.26): void {
@@ -170,8 +172,8 @@ export class ParticleSystem {
       }
       if (s.kind === 'ring') {
         s.g.position.set(s.x, s.y);
-        s.g.scale.set(0.84 + easeOutCubic(t) * 0.54);
-        s.g.alpha = (1 - t) * 0.85;
+        s.g.scale.set(0.86 + easeOutCubic(t) * 0.34);
+        s.g.alpha = (1 - t) * 0.88;
       } else if (s.kind === 'circleRing') {
         s.g.position.set(s.x, s.y);
         s.g.scale.set(0.95 + easeOutCubic(t) * 0.52);

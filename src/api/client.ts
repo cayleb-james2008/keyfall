@@ -8,7 +8,7 @@ export interface JobEvent {
   stage: string; progress: number; message: string; songId?: string; error?: string; done?: boolean;
 }
 export interface GenerateMapRequest {
-  url?: string; targetModes: GameMode[]; difficulties: string[]; stylePreset: string; engine: 'neural' | 'dsp';
+  url?: string; videoUrl?: string; targetModes: GameMode[]; difficulties: string[]; stylePreset: string; engine: 'neural' | 'dsp';
 }
 export interface ChartRatingReport {
   valid: boolean; mode: string; stars: number; effectiveStars: number; objectCount: number; lnCount: number;
@@ -110,6 +110,9 @@ function normalizeSong(s: SongSummary): SongSummary {
     source: (raw.source as SongSummary['source']) ?? 'starter',
     sourceUrl: (raw.sourceUrl ?? raw.source_url) as string | undefined,
     bpm: Number(raw.bpm ?? 120), lengthMs: length, previewTimeMs: preview, audioUrl, coverUrl,
+    videoUrl: (raw.videoUrl ?? raw.video_url) as string | undefined,
+    videoTitle: (raw.videoTitle ?? raw.video_title) as string | undefined,
+    videoSourceUrl: (raw.videoSourceUrl ?? raw.video_source_url) as string | undefined,
     visuals: raw.visuals as SongVisualSpec | undefined,
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : undefined,
     difficulties: diffs,
@@ -126,6 +129,7 @@ function buildGenerateFormData(req: GenerateMapRequest, file?: File): FormData {
   const form = new FormData();
   if (file) form.append('file', file);
   if (req.url) form.append('url', req.url);
+  if (req.videoUrl?.trim()) form.append('video_url', req.videoUrl.trim());
   const modeStr = req.targetModes.map((m) => (m === 'std' ? 'standard' : 'mania')).join(',');
   form.append('modes', modeStr || 'mania');
   form.append('difficulties', req.difficulties.join(',') || 'Normal,Hard');
@@ -260,4 +264,20 @@ export async function saveCustomChart(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ songId, version, osuText }),
   });
+}
+
+export async function fetchSongVideo(
+  songId: string,
+  customUrl?: string
+): Promise<{ videoUrl: string; videoTitle?: string; videoSourceUrl?: string }> {
+  const data = await fetchJson<Record<string, unknown>>(`${API_BASE}/library/${encodeURIComponent(songId)}/video`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(customUrl?.trim() ? { custom_url: customUrl.trim(), url: customUrl.trim() } : {}),
+  });
+  return {
+    videoUrl: String(data.videoUrl ?? data.video_url ?? ''),
+    videoTitle: (data.videoTitle ?? data.video_title) as string | undefined,
+    videoSourceUrl: (data.videoSourceUrl ?? data.video_source_url) as string | undefined,
+  };
 }

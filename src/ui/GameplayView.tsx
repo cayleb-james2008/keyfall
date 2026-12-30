@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameSnapshot } from '../types/replay';
+import type { VisualMode } from '../types/skin';
 import { formatPulse } from '../incremental/economyMath';
 import { formatAccuracy, formatScore, gradeColor } from './format';
 import { RivalBossHud } from './RivalBossHud';
-import type { LiveIncrementalHudState, RivalBossConfig } from './gameplayTypes';
+import type { HudDomRefs, LiveIncrementalHudState, RivalBossConfig } from './gameplayTypes';
 
 interface GameplayViewProps {
   snapshot: GameSnapshot;
   liveHud?: LiveIncrementalHudState;
+  hudDomRefs?: HudDomRefs;
+  videoUrl?: string;
+  visualMode?: VisualMode;
   rivalBoss?: RivalBossConfig | null;
   circuitEnabled?: boolean;
   reduceMotion?: boolean;
@@ -19,10 +23,23 @@ interface GameplayViewProps {
 }
 
 export function GameplayView({
-  snapshot, liveHud, rivalBoss, circuitEnabled = true, reduceMotion = false, songTitle, difficultyName, offsetToast,
+  snapshot, liveHud, hudDomRefs, videoUrl, visualMode = 'video', rivalBoss, circuitEnabled = true, reduceMotion = false, songTitle, difficultyName, offsetToast,
   paused, stdKeyLabels, resumeCountdown, canvasHostRef, onPause, onResume, onRetry, onOpenCalibration, onExit,
 }: GameplayViewProps) {
   const pauseDialogRef = useRef<HTMLDialogElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const showVideo = visualMode === 'video' && Boolean(videoUrl);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !showVideo) return;
+    vid.playbackRate = Math.max(0.5, Math.min(2, snapshot.rate || 1));
+    if (paused || resumeCountdown != null) {
+      if (!vid.paused) vid.pause();
+    } else if (vid.paused) {
+      void vid.play().catch(() => { /* autoplay blocked */ });
+    }
+  }, [showVideo, paused, resumeCountdown, snapshot.rate, videoUrl]);
 
   useEffect(() => {
     const dialog = pauseDialogRef.current;
@@ -52,7 +69,7 @@ export function GameplayView({
   return (
     <main className="kf-gameplay-shell" aria-label="Active rhythm gameplay">
       <div className="kf-hud-progress" aria-hidden="true">
-        <div className="kf-hud-progress-fill" style={{ width: `${progressPct}%` }} />
+        <div ref={hudDomRefs?.progressFillRef} className="kf-hud-progress-fill" style={{ width: `${progressPct}%` }} />
       </div>
 
       {showFever && (
@@ -62,6 +79,19 @@ export function GameplayView({
         >
           <div className="kf-hud-fever-fill" data-active={feverActive} style={{ width: `${feverPct.toFixed(1)}%` }} />
         </div>
+      )}
+
+      {showVideo && (
+        <video
+          ref={videoRef}
+          className="kf-gameplay-video"
+          src={videoUrl}
+          muted
+          loop
+          playsInline
+          autoPlay
+          aria-hidden="true"
+        />
       )}
 
       <div ref={canvasHostRef} className="kf-gameplay-canvas" />
@@ -79,9 +109,9 @@ export function GameplayView({
         <div className="kf-hud-left">
           <div className="kf-hud-hp-row">
             <div className="kf-hud-hp-track" role="progressbar" aria-valuenow={Math.round(hpPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Health">
-              <div className="kf-hud-hp-fill" data-low={hpPct < 30} style={{ width: `${hpPct}%` }} />
+              <div ref={hudDomRefs?.hpFillRef} className="kf-hud-hp-fill" data-low={hpPct < 30} style={{ width: `${hpPct}%` }} />
             </div>
-            <span className="kf-hud-hp-val tabular" data-low={hpPct < 30}>{Math.round(hpPct)}%</span>
+            <span ref={hudDomRefs?.hpValRef} className="kf-hud-hp-val tabular" data-low={hpPct < 30}>{Math.round(hpPct)}%</span>
             {shieldMax > 0 && (
               <div className="kf-hud-shields" data-testid="hud-shield-pips" aria-label={`Combo Shield: ${shieldLeft} of ${shieldMax}`}>
                 <span className="kf-hud-shield-lbl">SHIELD</span>
@@ -97,13 +127,14 @@ export function GameplayView({
             <span>{songTitle}</span>
             <span className="kf-hud-diff">{difficultyName}</span>
             {snapshot.mods.auto && <span className="kf-badge kf-badge--accent">Auto</span>}
+            <span ref={hudDomRefs?.fpsRef} className="kf-hud-fps tabular" data-testid="hud-fps">— FPS</span>
           </div>
         </div>
 
         <div className="kf-hud-score-wrap">
-          <div className="kf-hud-score tabular">{formatScore(snapshot.score)}</div>
+          <div ref={hudDomRefs?.scoreRef} className="kf-hud-score tabular">{formatScore(snapshot.score)}</div>
           <div className="kf-hud-acc">
-            <span className="tabular">{formatAccuracy(snapshot.accuracy)}</span>
+            <span ref={hudDomRefs?.accRef} className="tabular">{formatAccuracy(snapshot.accuracy)}</span>
             <span className="kf-badge" style={{ borderColor: gradeColor(snapshot.grade), color: gradeColor(snapshot.grade) }}>
               {snapshot.grade}
             </span>

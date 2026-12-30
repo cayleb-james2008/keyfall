@@ -25,16 +25,17 @@ __pycache__/
 .pytest_cache/
 .venv/
 
-# Local user library & downloaded audio (starter-songs/ stays committed)
+# Local user library & downloaded audio/video
 library/
 *.mp3
 *.m4a
 *.flac
 *.wav
 *.ogg
+*.mp4
+*.webm
 *.osz
 *.osk
-!public/starter-songs/**/*.ogg
 
 # Editor / OS
 .DS_Store

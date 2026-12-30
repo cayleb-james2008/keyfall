@@ -1,7 +1,17 @@
 /* Keyfall — Minimal Anechoic Gameplay HUD, Fever Rail & Rival Showdown Bar */
 
 .kf-gameplay-shell { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
-.kf-gameplay-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kf-gameplay-video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; pointer-events: none; z-index: 0;
+  transform: translateZ(0); will-change: opacity;
+}
+.kf-gameplay-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.kf-hud-fps {
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.04em;
+  color: var(--ink-2); opacity: 0.85; padding: 2px 7px; border-radius: 2px;
+  background: rgba(5, 5, 7, 0.52); border: 1px solid var(--hairline);
+}
 
 .kf-hud-progress {
   position: absolute; top: 0; left: 0; right: 0; height: 2px;

@@ -1,30 +1,45 @@
 import { Texture } from 'pixi.js';
+import type { KeyStyle, LnStyle } from '../types/skin';
+import { paintKeyStyleReceptor } from './keyStylePainters';
 import { bevelRectPath, makeCanvas } from './proceduralPainters';
 
-export function buildLnBodyTexture(main: string, accent: string, scale: number): Texture {
+function paintLnBody(ctx: CanvasRenderingContext2D, lnStyle: LnStyle, main: string, accent: string, w: number, h: number): void {
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  if (lnStyle === 'rail') {
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.24, `${accent}55`); g.addColorStop(0.5, 'rgba(10,12,18,0.48)');
+    g.addColorStop(0.76, `${accent}55`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = main; ctx.fillRect(w * 0.22, 0, 5, h); ctx.fillRect(w * 0.78 - 5, 0, 5, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fillRect(w * 0.22 + 1.5, 0, 1.5, h); ctx.fillRect(w * 0.78 - 3, 0, 1.5, h);
+    return;
+  }
+  if (lnStyle === 'braid') {
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, `${accent}90`); g.addColorStop(0.5, `${main}AA`);
+    g.addColorStop(0.8, `${accent}90`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    for (const [sign, col, lw] of [[1, 'rgba(255,255,255,0.78)', 3], [-1, main, 2.6]] as const) {
+      ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+      for (let y = 0; y <= h; y += 4) {
+        const x = w * 0.5 + sign * Math.sin((y / h) * Math.PI * 2) * (w * 0.2);
+        if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    return;
+  }
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.14, `${accent}AA`); g.addColorStop(0.22, main);
+  g.addColorStop(0.47, '#FFFFFF'); g.addColorStop(0.53, '#FFFFFF'); g.addColorStop(0.78, main);
+  g.addColorStop(0.86, `${accent}AA`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(244,242,237,0.58)'; ctx.fillRect(14, 0, 1.5, h); ctx.fillRect(w - 15.5, 0, 1.5, h);
+}
+
+export function buildLnBodyTexture(main: string, accent: string, scale: number, lnStyle: LnStyle = 'beam'): Texture {
   const w = 96;
   const h = 64;
   const [c, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
   ctx.scale(scale, scale);
-
-  // Glowing core-beam LN tail with luminous center filament and soft outer edge.
-  const g = ctx.createLinearGradient(0, 0, w, 0);
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(0.14, `${accent}AA`);
-  g.addColorStop(0.22, main);
-  g.addColorStop(0.38, `${main}CC`);
-  g.addColorStop(0.47, '#FFFFFF');
-  g.addColorStop(0.53, '#FFFFFF');
-  g.addColorStop(0.62, `${main}CC`);
-  g.addColorStop(0.78, main);
-  g.addColorStop(0.86, `${accent}AA`);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.fillStyle = 'rgba(244,242,237,0.58)';
-  ctx.fillRect(14, 0, 1.5, h);
-  ctx.fillRect(w - 15.5, 0, 1.5, h);
+  paintLnBody(ctx, lnStyle, main, accent, w, h);
   return Texture.from(c);
 }
 
@@ -51,72 +66,25 @@ export function buildLnCapTexture(main: string, accent: string, scale: number): 
   return Texture.from(c);
 }
 
-export function buildReceptorTexture(isBar: boolean, stroke: string, active: boolean, scale: number): Texture {
-  if (isBar) {
-    const w = 160;
-    const h = 44;
-    const [c, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
+export function buildReceptorTexture(
+  styleOrIsBar: KeyStyle | boolean,
+  stroke: string,
+  active: boolean,
+  scale: number,
+): Texture {
+  if (typeof styleOrIsBar === 'string') {
+    const s = 128;
+    const [c, ctx] = makeCanvas(Math.round(s * scale), Math.round(s * scale));
     ctx.scale(scale, scale);
-
-    const pad = 4;
-    const bw = w - pad * 2;
-    const bh = h - pad * 2;
-    const bevel = 4;
-
-    // Symmetric metallic receptor housing identical across all 4 lanes.
-    bevelRectPath(ctx, pad, pad, bw, bh, bevel);
-    const bed = ctx.createLinearGradient(0, pad, 0, pad + bh);
-    if (active) {
-      bed.addColorStop(0, `${stroke}78`);
-      bed.addColorStop(0.5, `${stroke}42`);
-      bed.addColorStop(1, `${stroke}68`);
-    } else {
-      bed.addColorStop(0, 'rgba(20,20,26,0.92)');
-      bed.addColorStop(0.5, 'rgba(7,7,10,0.94)');
-      bed.addColorStop(1, 'rgba(14,14,20,0.92)');
-    }
-    ctx.fillStyle = bed;
-    ctx.fill();
-
-    // Machined metallic top inner sheen.
-    ctx.fillStyle = active ? 'rgba(255,255,255,0.84)' : 'rgba(244,242,237,0.18)';
-    ctx.fillRect(pad + bevel + 2, pad + 2, bw - (bevel + 2) * 2, active ? 2.5 : 1.5);
-
-    // Subtle centered horizontal strike line.
-    const cy = h / 2;
-    ctx.fillStyle = active ? '#FFFFFF' : 'rgba(244,242,237,0.28)';
-    ctx.fillRect(pad + 6, cy - (active ? 1.5 : 0.75), bw - 12, active ? 3 : 1.5);
-
-    // Symmetric beveled metallic rim.
-    bevelRectPath(ctx, pad + 1, pad + 1, bw - 2, bh - 2, bevel);
-    ctx.strokeStyle = active ? '#FFFFFF' : stroke;
-    ctx.lineWidth = active ? 2.8 : 2;
-    ctx.stroke();
+    paintKeyStyleReceptor(ctx, styleOrIsBar, stroke, active, s);
     return Texture.from(c);
   }
 
+  // Backwards-compatible fallback when callers pass boolean.
   const s = 128;
   const [c, ctx] = makeCanvas(Math.round(s * scale), Math.round(s * scale));
   ctx.scale(scale, scale);
-  const cx = s / 2;
-  const r = 48;
-
-  ctx.beginPath();
-  ctx.arc(cx, cx, r, 0, Math.PI * 2);
-  ctx.fillStyle = active ? `${stroke}52` : 'rgba(7,7,10,0.8)';
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(cx, cx, r - 6, 0, Math.PI * 2);
-  ctx.strokeStyle = active ? 'rgba(255,255,255,0.45)' : 'rgba(244,242,237,0.16)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(cx, cx, r, 0, Math.PI * 2);
-  ctx.strokeStyle = active ? '#FFFFFF' : stroke;
-  ctx.lineWidth = active ? 4.8 : 3;
-  ctx.stroke();
+  paintKeyStyleReceptor(ctx, styleOrIsBar ? 'faceted-gem' : 'glass-orb', stroke, active, s);
   return Texture.from(c);
 }
 
@@ -150,7 +118,6 @@ export function buildCircleTexture(kind: 'core' | 'fill' | 'overlay' | 'approach
   ctx.scale(scale, scale);
 
   if (kind === 'core') {
-    // Deep translucent smoked-glass interior (#0D0E14) so white combo numerals stay razor-sharp.
     const r = 84;
     const g = ctx.createRadialGradient(cx, cx, r * 0.08, cx, cx, r);
     g.addColorStop(0, 'rgba(13,14,20,0.88)');
@@ -162,7 +129,6 @@ export function buildCircleTexture(kind: 'core' | 'fill' | 'overlay' | 'approach
     ctx.fillStyle = g;
     ctx.fill();
   } else if (kind === 'fill') {
-    // Subtle combo-tinted inner rim glow (~0.24-0.38 alpha near edge, near-transparent core).
     const r = 84;
     const g = ctx.createRadialGradient(cx, cx, r * 0.12, cx, cx, r);
     g.addColorStop(0, 'rgba(255,255,255,0.03)');
@@ -194,7 +160,6 @@ export function buildCircleTexture(kind: 'core' | 'fill' | 'overlay' | 'approach
     ctx.lineWidth = 1.2;
     ctx.stroke();
   } else {
-    // Tapered glowing approach ring (soft halo + crisp bright edge).
     const r = 100;
     ctx.beginPath();
     ctx.arc(cx, cx, r, 0, Math.PI * 2);

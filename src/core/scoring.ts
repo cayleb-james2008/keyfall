@@ -63,6 +63,37 @@ export function computeGrade(accuracy: number, j: JudgmentCounts, isMania: boole
   return 'D';
 }
 
+export class TimingStatsAccumulator {
+  private count = 0;
+  private mean = 0;
+  private m2 = 0;
+
+  push(errorMs: number): void {
+    if (!Number.isFinite(errorMs)) return;
+    this.count += 1;
+    const delta = errorMs - this.mean;
+    this.mean += delta / this.count;
+    const delta2 = errorMs - this.mean;
+    this.m2 += delta * delta2;
+  }
+
+  reset(): void {
+    this.count = 0;
+    this.mean = 0;
+    this.m2 = 0;
+  }
+
+  getUnstableRate(): number {
+    if (this.count === 0) return 0;
+    return Math.round(Math.sqrt(this.m2 / this.count) * 10 * 100) / 100;
+  }
+
+  getMeanErrorMs(): number {
+    if (this.count === 0) return 0;
+    return Math.round(this.mean * 100) / 100;
+  }
+}
+
 export function computeTimingStats(events: HitEvent[]): { unstableRate: number; meanErrorMs: number } {
   const timed = events.filter((e) => e.judgment !== 'MISS' && Number.isFinite(e.errorMs));
   if (timed.length === 0) return { unstableRate: 0, meanErrorMs: 0 };
@@ -78,17 +109,17 @@ export function hpDeltaForJudgment(judgment: JudgmentType, hpRate: number): numb
   const scale = Math.max(0.5, Math.min(2.0, hpRate / 5));
   switch (judgment) {
     case 'MAX':
-      return 2.4;
+      return 2.6;
     case '300':
-      return 1.8;
+      return 2.0;
     case '200':
-      return 0.7;
+      return 0.9;
     case '100':
-      return -1.8 * scale;
+      return -1.2 * scale;
     case '50':
-      return -4.2 * scale;
+      return -3.0 * scale;
     case 'MISS':
-      return -8.5 * scale;
+      return -6.0 * scale;
   }
 }
 

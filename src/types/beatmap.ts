@@ -1,8 +1,24 @@
+import type {
+  HitsoundPackId,
+  KeyStyle,
+  LnStyle,
+  NoteShape,
+  SkinColors,
+  StageLayoutStyle,
+} from './skin';
+
 export type GameMode = 'mania' | 'std';
 
 export type SourceKind = 'starter' | 'soundcloud' | 'youtube' | 'upload' | 'osz';
 
-export type SongVisualTheme = 'noir-grain' | 'horizon-pulse' | 'prism-shards' | 'vinyl-orbit';
+export type SongVisualTheme =
+  | 'cover-halo'
+  | 'cover-mirror'
+  | 'cover-pulse'
+  | 'noir-grain'
+  | 'horizon-pulse'
+  | 'prism-shards'
+  | 'vinyl-orbit';
 
 export interface SongVisualSpec {
   theme: SongVisualTheme;
@@ -17,25 +33,18 @@ export interface SongVisualSpec {
 export interface MapSkinSpec {
   id: string;
   name: string;
-  shape: 'bar' | 'orb' | 'arrow' | 'diamond';
-  hitsoundPack: 'soft-thock' | 'crisp-click' | 'mech-switch' | 'arcade-synth' | 'taiko-wood';
+  version?: number;
+  shape: NoteShape;
+  keyStyle?: KeyStyle;
+  layoutStyle?: StageLayoutStyle;
+  lnStyle?: LnStyle;
+  colorPattern?: string;
+  laneWidthPx?: number;
+  receptorYRatio?: number;
+  stageAlpha?: number;
+  hitsoundPack: HitsoundPackId;
   glowIntensity: number;
-  colors: {
-    lanes: [string, string, string, string];
-    laneAccents: [string, string, string, string];
-    receptorRim: string;
-    receptorActive: string;
-    stageBg: string;
-    stageBorder: string;
-    comboText: string;
-    accent: string;
-    cursor: string;
-    cursorTrail: string;
-    approachRing: string;
-    sliderBorder: string;
-    sliderTrack: string;
-    comboPalette: string[];
-  };
+  colors: SkinColors;
 }
 
 export type CurveType = 'L' | 'P' | 'B' | 'C';
@@ -102,6 +111,9 @@ export interface SongSummary {
   previewTimeMs: number;
   audioUrl: string;
   coverUrl?: string;
+  videoUrl?: string;
+  videoTitle?: string;
+  videoSourceUrl?: string;
   visuals?: SongVisualSpec;
   tags?: string[];
   difficulties: DifficultySummary[];

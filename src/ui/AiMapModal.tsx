@@ -36,6 +36,7 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
 
   const [tab, setTab] = useState<TabId>('url');
   const [url, setUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [oszFile, setOszFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -124,12 +125,12 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
           throw new Error('Paste a valid YouTube or SoundCloud http(s) URL.');
         }
         setJobEvent({ stage: 'queued', progress: 5, message: 'Submitting URL to AI pipeline' });
-        const { jobId } = await startAiMapFromUrl({ url: trimmed, targetModes: modes, difficulties, stylePreset, engine });
+        const { jobId } = await startAiMapFromUrl({ url: trimmed, videoUrl: videoUrl.trim() || undefined, targetModes: modes, difficulties, stylePreset, engine });
         trackJob(jobId);
       } else if (tab === 'upload') {
         if (!audioFile) throw new Error('Choose an audio file (.mp3, .ogg, .wav, .flac, .m4a).');
         setJobEvent({ stage: 'uploading', progress: 8, message: `Uploading ${audioFile.name}` });
-        const { jobId } = await startAiMapFromUpload(audioFile, { targetModes: modes, difficulties, stylePreset, engine });
+        const { jobId } = await startAiMapFromUpload(audioFile, { videoUrl: videoUrl.trim() || undefined, targetModes: modes, difficulties, stylePreset, engine });
         trackJob(jobId);
       } else {
         if (!oszFile) throw new Error('Choose an .osz beatmap archive to import.');
@@ -245,10 +246,12 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
             engine={engine}
             difficulties={difficulties}
             stylePreset={stylePreset}
+            videoUrl={videoUrl}
             onTargetMode={setTargetMode}
             onEngine={setEngine}
             onToggleDiff={toggleDiff}
             onStylePreset={setStylePreset}
+            onVideoUrl={setVideoUrl}
           />
         )}
 
