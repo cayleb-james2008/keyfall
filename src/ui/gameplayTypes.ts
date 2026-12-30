@@ -44,6 +44,7 @@ export interface HudDomRefs {
   hpValRef: React.RefObject<HTMLSpanElement | null>; scoreRef: React.RefObject<HTMLDivElement | null>;
   accRef: React.RefObject<HTMLSpanElement | null>; fpsRef: React.RefObject<HTMLSpanElement | null>;
   pulseRef?: React.RefObject<HTMLSpanElement | null>; feverFillRef?: React.RefObject<HTMLDivElement | null>;
+  videoRef?: React.RefObject<HTMLVideoElement | null>;
 }
 
 export interface HudDomCache { score: number; accQ: number; combo: number; progressQ: number; hpQ: number; hpLow: boolean; feverQ: number; pulse: number; tickWorkMs: number; fpsText: string; }
@@ -84,7 +85,7 @@ export interface GameplayControllerOptions {
   scrollSpeed: number; upscroll: boolean; laneCoverPct: number; bgDimPct: number;
   visualMode?: VisualMode;
   audioOffsetMs: number; masterVolume: number; musicVolume: number; hitsoundVolume: number;
-  reduceMotion: boolean; paused: boolean; audioEngine: AudioEngine;
+  reduceMotion: boolean; paused: boolean; outroActive?: boolean; audioEngine: AudioEngine;
   gameplayModifiers?: Partial<LiveGameplayModifiers>;
   rivalBoss?: RivalBossConfig | null;
   onLivePulse?: (amount: number) => void;
@@ -100,7 +101,7 @@ export interface HitsoundExt {
   playSliderTick?: () => void; playSpinnerBonus?: () => void; playCountdownTick?: (final?: boolean) => void;
   playMilestone?: () => void; playComboBreak: (comboLost?: number) => void;
   playGoldNote?: () => void; playShieldBreak?: () => void; playRivalBreak?: () => void;
-  playDuelClash?: () => void; playRivalPush?: () => void;
+  playDuelClash?: () => void; playRivalPush?: () => void; playOutroStinger?: (tier: string) => void;
 }
 
 export type ExtManiaRenderer = ManiaRenderer & {

@@ -73,7 +73,7 @@ export interface GameResult {
 }
 
 export interface GameSnapshot {
-  phase: 'menu' | 'playing' | 'paused' | 'results';
+  phase: 'menu' | 'playing' | 'paused' | 'outro' | 'results';
   mode: GameMode;
   songTimeMs: number;
   lengthMs: number;
@@ -124,6 +124,7 @@ export interface GameBridge {
   resume(): void;
   retry(): void;
   getUpcomingNotes?(windowMs?: number): Array<{ lane: number; timeMs: number; endTimeMs: number | null }>;
+  previewOutro?: (tier?: string) => void;
 }
 
 declare global {

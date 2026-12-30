@@ -113,6 +113,8 @@ function normalizeSong(s: SongSummary): SongSummary {
     videoUrl: (raw.videoUrl ?? raw.video_url) as string | undefined,
     videoTitle: (raw.videoTitle ?? raw.video_title) as string | undefined,
     videoSourceUrl: (raw.videoSourceUrl ?? raw.video_source_url) as string | undefined,
+    videoOffsetMs: Number(raw.videoOffsetMs ?? raw.video_offset_ms ?? 0),
+    videoSynced: Boolean(raw.videoSynced ?? raw.video_synced ?? false),
     visuals: raw.visuals as SongVisualSpec | undefined,
     tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : undefined,
     difficulties: diffs,

@@ -7,7 +7,7 @@ import { installGameBridge } from '../testBridge';
 import type { GameplaySession } from './gameplayTypes';
 
 interface UseBridgeAndKeysOpts {
-  phase: 'menu' | 'playing' | 'paused' | 'results';
+  phase: 'menu' | 'playing' | 'paused' | 'outro' | 'results';
   session: GameplaySession | null;
   activeSkinId: string;
   aiOpen: boolean; skinOpen: boolean; settingsOpen: boolean;
@@ -20,6 +20,7 @@ interface UseBridgeAndKeysOpts {
   setAuto: (enabled: boolean) => void;
   startSong: (songId: string, diffId?: string, auto?: boolean) => Promise<boolean>;
   pause: () => void; resume: () => void; retry: () => void;
+  previewOutro?: (tier?: string) => void;
 }
 
 export function useBridgeAndKeys(opts: UseBridgeAndKeysOpts) {
@@ -37,7 +38,7 @@ export function useBridgeAndKeys(opts: UseBridgeAndKeysOpts) {
     }),
     triggerKey: opts.triggerKey, triggerPointer: opts.triggerPointer, setAuto: opts.setAuto,
     startSong: opts.startSong, pause: opts.pause, resume: opts.resume, retry: opts.retry,
-    getUpcomingNotes: opts.getUpcomingNotes,
+    getUpcomingNotes: opts.getUpcomingNotes, previewOutro: opts.previewOutro,
   }), [opts]);
 
   useEffect(() => {

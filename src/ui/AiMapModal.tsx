@@ -122,13 +122,13 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
       if (tab === 'url') {
         const trimmed = url.trim();
         if (!/^https?:\/\/.+/i.test(trimmed)) {
-          throw new Error('Paste a valid YouTube or SoundCloud http(s) URL.');
+          throw new Error('Paste a valid YouTube, SoundCloud, Instagram, or TikTok http(s) URL.');
         }
         setJobEvent({ stage: 'queued', progress: 5, message: 'Submitting URL to AI pipeline' });
         const { jobId } = await startAiMapFromUrl({ url: trimmed, videoUrl: videoUrl.trim() || undefined, targetModes: modes, difficulties, stylePreset, engine });
         trackJob(jobId);
       } else if (tab === 'upload') {
-        if (!audioFile) throw new Error('Choose an audio file (.mp3, .ogg, .wav, .flac, .m4a).');
+        if (!audioFile) throw new Error('Choose an audio or video file (.mp3, .ogg, .wav, .flac, .m4a, .mp4, .webm, .mov).');
         setJobEvent({ stage: 'uploading', progress: 8, message: `Uploading ${audioFile.name}` });
         const { jobId } = await startAiMapFromUpload(audioFile, { videoUrl: videoUrl.trim() || undefined, targetModes: modes, difficulties, stylePreset, engine });
         trackJob(jobId);
@@ -187,12 +187,12 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
 
         {tab === 'url' && (
           <div className="kf-field">
-            <label htmlFor="ai-url-input" className="kf-field-label">YouTube or SoundCloud URL</label>
+            <label htmlFor="ai-url-input" className="kf-field-label">YouTube, SoundCloud, Instagram, or TikTok URL</label>
             <input
               id="ai-url-input"
               type="url"
               className="kf-input"
-              placeholder="https://soundcloud.com/artist/track or https://youtube.com/watch?v=..."
+              placeholder="https://youtube.com/watch?v=..., instagram.com/reel/..., or soundcloud.com/..."
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
@@ -202,7 +202,7 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
         {(tab === 'upload' || tab === 'osz') && (
           <div className="kf-field">
             <label htmlFor={tab === 'upload' ? 'ai-audio-file' : 'ai-osz-file'} className="kf-field-label">
-              {tab === 'upload' ? 'Audio File (MP3 / OGG / WAV / FLAC / M4A, up to 50 MB)' : 'Beatmap Archive (.osz)'}
+              {tab === 'upload' ? 'Audio / Edit Video (MP3 / OGG / WAV / FLAC / M4A / MP4 / WEBM / MOV)' : 'Beatmap Archive (.osz)'}
             </label>
             <div
               className="kf-dropzone"
@@ -220,7 +220,7 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
               <input
                 id={tab === 'upload' ? 'ai-audio-file' : 'ai-osz-file'}
                 type="file"
-                accept={tab === 'upload' ? 'audio/*,.mp3,.ogg,.wav,.flac,.m4a' : '.osz,application/zip'}
+                accept={tab === 'upload' ? 'audio/*,video/mp4,video/webm,video/quicktime,.mp3,.ogg,.wav,.flac,.m4a,.mp4,.webm,.mov' : '.osz,application/zip'}
                 style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }}
                 onFocus={() => setDragActive(true)}
                 onBlur={() => setDragActive(false)}
@@ -231,7 +231,7 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
                 }}
               />
               <strong style={{ pointerEvents: 'none', color: 'var(--ink)', fontSize: 13, fontWeight: 600 }}>
-                {activeFile ? activeFile.name : tab === 'upload' ? 'Drop audio file or click to browse' : 'Drop .osz archive or click to browse'}
+                {activeFile ? activeFile.name : tab === 'upload' ? 'Drop audio or edit video file or click to browse' : 'Drop .osz archive or click to browse'}
               </strong>
               <span className="tabular" style={{ pointerEvents: 'none', fontSize: 11, color: 'var(--ink-2)' }}>
                 {activeFile ? `${formatSize(activeFile.size)} · Ready` : 'Local pipeline · Zero cloud upload'}

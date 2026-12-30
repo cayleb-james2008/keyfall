@@ -11,6 +11,7 @@ import './styles/songWheel.css';
 import './styles/hud.css';
 import './styles/modals.css';
 import './styles/results.css';
+import './styles/outro.css';
 import './styles/settings.css';
 import { App } from './App';
 

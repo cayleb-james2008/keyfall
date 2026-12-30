@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Disc3, Sparkles, Zap } from 'lucide-react';
 import type { GameResult, JudgmentType } from '../types/replay';
 import { formatAccuracy, formatScore, gradeColor, judgmentColor } from './format';
+import { classifyAccomplishment } from '../core/accomplishment';
+import { AccomplishmentCrest } from './AccomplishmentCrest';
 import { HitErrorScatter } from './HitErrorScatter';
 
 export interface CircuitRewardSummary {
@@ -25,6 +27,7 @@ interface ResultsViewProps {
   result: GameResult;
   coverUrl?: string;
   rewardSummary?: CircuitRewardSummary | null;
+  reduceMotion?: boolean;
   onRetry: () => void;
   onWatchReplay: () => void;
   onOpenCircuit?: () => void;
@@ -37,9 +40,10 @@ const JUDGMENT_LABEL: Record<JudgmentType, string> = {
 };
 
 export function ResultsView({
-  result, coverUrl, rewardSummary, onRetry, onWatchReplay, onOpenCircuit, onBack,
+  result, coverUrl, rewardSummary, reduceMotion = false, onRetry, onWatchReplay, onOpenCircuit, onBack,
 }: ResultsViewProps) {
   const [justSlotted, setJustSlotted] = useState(false);
+  const acc = classifyAccomplishment(result);
   const totalJudgments = Math.max(1, JUDGMENT_ORDER.reduce((sum, k) => sum + (result.judgments[k] ?? 0), 0));
   const lengthMs = Math.max(1000, ...result.hitEvents.map((e) => e.targetTimeMs));
   const meanLabel = `${result.meanErrorMs >= 0 ? '+' : ''}${result.meanErrorMs.toFixed(1)} ms`;
@@ -52,7 +56,12 @@ export function ResultsView({
   };
 
   return (
-    <main className="kf-results-shell" aria-label="Run results summary">
+    <main
+      className="kf-results-shell"
+      aria-label="Run results summary"
+      data-tier={acc.tier}
+      data-reduce-motion={reduceMotion ? 'true' : 'false'}
+    >
       {coverUrl && (
         <div className="kf-results-backdrop" style={{ backgroundImage: `url(${coverUrl})` }} aria-hidden="true" />
       )}
@@ -98,6 +107,17 @@ export function ResultsView({
 
         <div className="kf-results-grid">
           <section style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }} aria-label="Score summary">
+            <div className="kf-accomplishment-banner" data-testid="results-accomplishment" data-tier={acc.tier}>
+              <AccomplishmentCrest tier={acc.tier} size="badge" animated={!reduceMotion} />
+              <div className="kf-accomplishment-copy">
+                <div className="kf-accomplishment-row">
+                  <span className="kf-accomplishment-stamp">{acc.stamp}</span>
+                  <span className="kf-accomplishment-headline">{acc.headline}</span>
+                </div>
+                <span className="kf-accomplishment-subline">{acc.subline}</span>
+              </div>
+            </div>
+
             <div className="kf-results-hero">
               <div className="kf-grade-glyph" style={{ color: gradeColor(result.grade) }} aria-label={`Grade ${result.grade}`}>
                 {result.grade}

@@ -9,7 +9,7 @@ import type {
 
 export type GameMode = 'mania' | 'std';
 
-export type SourceKind = 'starter' | 'soundcloud' | 'youtube' | 'upload' | 'osz';
+export type SourceKind = 'starter' | 'soundcloud' | 'youtube' | 'instagram' | 'tiktok' | 'upload' | 'osz';
 
 export type SongVisualTheme =
   | 'cover-halo'
@@ -114,6 +114,8 @@ export interface SongSummary {
   videoUrl?: string;
   videoTitle?: string;
   videoSourceUrl?: string;
+  videoOffsetMs?: number;
+  videoSynced?: boolean;
   visuals?: SongVisualSpec;
   tags?: string[];
   difficulties: DifficultySummary[];
