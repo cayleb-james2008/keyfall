@@ -13,9 +13,9 @@ import { keyCodeToLabel } from './format';
 import { attachGameplayInput, buildGoldNoteIds, createGameplayCallbacks } from './gameplayInput';
 import { useResumeCountdown } from './useBridgeAndKeys';
 import {
-  computeLeadInMs, DEFAULT_LIVE_MODIFIERS, EMPTY_LIVE_HUD, EMPTY_SNAPSHOT, paintHudDom,
+  computeLeadInMs, createHudDomCache, DEFAULT_LIVE_MODIFIERS, EMPTY_LIVE_HUD, EMPTY_SNAPSHOT, paintHudDom,
   type ExtManiaRenderer, type ExtStdEngine, type ExtStdRenderer, type GameplayControllerOptions,
-  type HitsoundExt, type HudDomRefs, type LiveIncrementalHudState,
+  type HitsoundExt, type HudDomRefs, type LiveGameplayModifiers, type LiveIncrementalHudState,
 } from './gameplayTypes';
 
 export type { GameplaySession, HudDomRefs, LiveGameplayModifiers, LiveIncrementalHudState, RivalBossConfig } from './gameplayTypes';
@@ -30,15 +30,11 @@ type ExtStdFrame = StdRenderFrame & {
 
 export function useGameplayController(opts: GameplayControllerOptions) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const progressFillRef = useRef<HTMLDivElement | null>(null);
-  const hpFillRef = useRef<HTMLDivElement | null>(null);
-  const hpValRef = useRef<HTMLSpanElement | null>(null);
-  const scoreRef = useRef<HTMLDivElement | null>(null);
-  const accRef = useRef<HTMLSpanElement | null>(null);
-  const fpsDomRef = useRef<HTMLSpanElement | null>(null);
-  const hudDomRefs = useMemo<HudDomRefs>(() => ({
-    progressFillRef, hpFillRef, hpValRef, scoreRef, accRef, fpsRef: fpsDomRef,
-  }), []);
+  const progressFillRef = useRef<HTMLDivElement | null>(null), hpFillRef = useRef<HTMLDivElement | null>(null);
+  const hpValRef = useRef<HTMLSpanElement | null>(null), scoreRef = useRef<HTMLDivElement | null>(null);
+  const accRef = useRef<HTMLSpanElement | null>(null), fpsDomRef = useRef<HTMLSpanElement | null>(null);
+  const pulseRef = useRef<HTMLSpanElement | null>(null), feverFillRef = useRef<HTMLDivElement | null>(null);
+  const hudDomRefs = useMemo<HudDomRefs>(() => ({ progressFillRef, hpFillRef, hpValRef, scoreRef, accRef, fpsRef: fpsDomRef, pulseRef, feverFillRef }), []);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(EMPTY_SNAPSHOT);
   const [liveHud, setLiveHud] = useState<LiveIncrementalHudState>(EMPTY_LIVE_HUD);
   const liveHudRef = useRef<LiveIncrementalHudState>(EMPTY_LIVE_HUD);
@@ -68,25 +64,15 @@ export function useGameplayController(opts: GameplayControllerOptions) {
   });
 
   useEffect(() => {
-    hitsoundRef.current.setPack(opts.skin.hitsoundPack);
-    hitsoundRef.current.setVolume(opts.hitsoundVolume * opts.masterVolume);
+    hitsoundRef.current.setPack(opts.skin.hitsoundPack); hitsoundRef.current.setVolume(opts.hitsoundVolume * opts.masterVolume);
   }, [opts.skin.hitsoundPack, opts.hitsoundVolume, opts.masterVolume]);
   useEffect(() => { clockRef.current?.setOffsetMs(opts.audioOffsetMs); }, [opts.audioOffsetMs]);
   useEffect(() => { maniaRendererRef.current?.setOptions({ scrollSpeed: opts.scrollSpeed }); }, [opts.scrollSpeed]);
+  useEffect(() => { maniaRendererRef.current?.setOptions({ keyLabels: opts.keybinds.map(keyCodeToLabel) as [string, string, string, string] }); }, [opts.keybinds]);
+  useEffect(() => { (stdRendererRef.current as unknown as ExtStdRenderer | null)?.setOptions({ stdKeyLabels: opts.stdKeybinds.map(keyCodeToLabel) as [string, string] }); }, [opts.stdKeybinds]);
   useEffect(() => {
-    maniaRendererRef.current?.setOptions({ keyLabels: opts.keybinds.map(keyCodeToLabel) as [string, string, string, string] });
-  }, [opts.keybinds]);
-  useEffect(() => {
-    (stdRendererRef.current as unknown as ExtStdRenderer | null)?.setOptions({
-      stdKeyLabels: opts.stdKeybinds.map(keyCodeToLabel) as [string, string],
-    });
-  }, [opts.stdKeybinds]);
-  useEffect(() => {
-    const mode: VisualMode = opts.visualMode ?? 'video';
-    const videoActive = mode === 'video' && Boolean(opts.session?.song.videoUrl);
-    for (const r of [maniaRendererRef.current as unknown as ExtManiaRenderer | null, stdRendererRef.current as unknown as ExtStdRenderer | null]) {
-      r?.setVisualMode?.(mode); r?.setVideoActive?.(videoActive);
-    }
+    const mode: VisualMode = opts.visualMode ?? 'video', videoActive = mode === 'video' && Boolean(opts.session?.song.videoUrl);
+    for (const r of [maniaRendererRef.current as unknown as ExtManiaRenderer | null, stdRendererRef.current as unknown as ExtStdRenderer | null]) { r?.setVisualMode?.(mode); r?.setVideoActive?.(videoActive); }
   }, [opts.visualMode, opts.session?.song.videoUrl]);
 
   useEffect(() => {
@@ -94,9 +80,11 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     if (!session || !host) return;
     let cancelled = false; let rafId = 0; let app: Application | null = null;
     let maniaRenderer: ManiaRenderer | null = null; let stdRenderer: StdRenderer | null = null;
-    let lastFrameMs = performance.now(); let lastHudPush = 0; let lastFpsPaint = 0;
+    let lastFrameMs = performance.now(); let lastFpsPaint = 0; let lastSpecMs = -1000;
+    let cachedSpec: ReturnType<typeof opts.audioEngine.getAudioSpectrum> | null = null;
     let lastGrade = EMPTY_SNAPSHOT.grade; let lastShield = -1; let lastBroken = false;
-    let lastFeverActive = false; let lastDuelKey = '';
+    let lastFeverActive = false; let lastShowFever = false; let lastHasPulse = false; let lastDuelKey = '';
+    const hudCache = createHudDomCache();
     const frameTimes = new Float32Array(60); let ftIdx = 0; let ftCount = 0;
 
     const rate = effectiveRate(session.mods); rateRef.current = rate;
@@ -104,13 +92,14 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     clock.setRate(rate); clock.setOffsetMs(opts.audioOffsetMs); clockRef.current = clock;
     const svTimeline = new SvTimeline(session.beatmap.timingPoints);
     const scrollPosFn = (t: number) => svTimeline.timeToScrollPosition(t);
-    const initMods = { ...DEFAULT_LIVE_MODIFIERS, ...optsRef.current.gameplayModifiers };
+    const modsScratch: LiveGameplayModifiers = { ...DEFAULT_LIVE_MODIFIERS };
+    const initMods = Object.assign(modsScratch, DEFAULT_LIVE_MODIFIERS, optsRef.current.gameplayModifiers);
     const goldNoteIds = buildGoldNoteIds(session.beatmap, initMods.goldNoteChance);
     const callbacks = createGameplayCallbacks({
       beatmap: session.beatmap, skin: opts.skin, getHs: hsExt,
       getManiaEngine: () => maniaRef.current, getStdEngine: () => stdRef.current,
       getManiaRenderer: () => maniaRenderer, getStdRenderer: () => stdRenderer,
-      goldNoteIds, getModifiers: () => ({ ...DEFAULT_LIVE_MODIFIERS, ...optsRef.current.gameplayModifiers }),
+      goldNoteIds, getModifiers: () => Object.assign(modsScratch, DEFAULT_LIVE_MODIFIERS, optsRef.current.gameplayModifiers),
       rivalBoss: optsRef.current.rivalBoss ?? null,
       onLivePulse: (amt) => optsRef.current.onLivePulse?.(amt),
       onRivalDamage: (dmg, rem) => optsRef.current.onRivalDamage?.(dmg, rem),
@@ -125,7 +114,6 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     maniaRef.current = maniaEngine; stdRef.current = stdEngine;
     const maniaNotes = maniaEngine ? maniaEngine.notes.map((n) => n.note) : [];
     const stdObjects = stdEngine ? stdEngine.objects.map((o) => o.obj) : [];
-    const activeNoteIds = new Set<number>(); const heldNoteIds = new Set<number>();
     const heldLanesScratch: number[] = []; const completedIds = new Set<number>();
 
     const onResize = () => {
@@ -180,20 +168,20 @@ export function useGameplayController(opts: GameplayControllerOptions) {
       let errLogged = false;
       const logOnce = (tag: string, err: unknown) => { if (!errLogged) { errLogged = true; console.error(tag, err); } };
       const pushHud = (snap: GameSnapshot, now: number, avgMs: number) => {
+        const hud = callbacks.getLiveHud(); liveHudRef.current = hud;
         const updateFps = now - lastFpsPaint > 120; if (updateFps) lastFpsPaint = now;
-        paintHudDom(hudDomRefs, snap, fpsRef.current, avgMs, updateFps);
-        const hud = callbacks.getLiveHud();
+        paintHudDom(hudDomRefs, snap, fpsRef.current, avgMs, updateFps, hudCache, hud);
         const duelKey = hud.duel ? `${hud.duel.won}:${hud.duel.rivalBroken}:${Math.round(hud.duel.clashRemainingSec)}` : '';
-        const important = snap.grade !== lastGrade || hud.shieldLeft !== lastShield
-          || hud.rivalBroken !== lastBroken || hud.feverActive !== lastFeverActive || duelKey !== lastDuelKey;
-        if (!important && now - lastHudPush <= 250) return;
-        lastHudPush = now; lastGrade = snap.grade; lastShield = hud.shieldLeft;
-        lastBroken = hud.rivalBroken; lastFeverActive = hud.feverActive; lastDuelKey = duelKey;
-        liveHudRef.current = hud; setSnapshot({ ...snap }); setLiveHud(hud);
+        const showFever = hud.feverUnlocked || hud.feverActive || hud.feverPct > 0, hasPulse = hud.liveRunPulse > 0;
+        if (snap.grade === lastGrade && hud.shieldLeft === lastShield && hud.rivalBroken === lastBroken && hud.feverActive === lastFeverActive && showFever === lastShowFever && hasPulse === lastHasPulse && duelKey === lastDuelKey) return;
+        lastGrade = snap.grade; lastShield = hud.shieldLeft; lastBroken = hud.rivalBroken;
+        lastFeverActive = hud.feverActive; lastShowFever = showFever; lastHasPulse = hasPulse; lastDuelKey = duelKey;
+        setSnapshot({ ...snap }); setLiveHud({ ...hud, duel: hud.duel ? { ...hud.duel } : null });
       };
 
       const tick = (now: number) => {
         if (cancelled) return;
+        const tickStart = performance.now();
         const frameMs = now - lastFrameMs; const dt = Math.min(0.05, Math.max(0.001, frameMs / 1000)); lastFrameMs = now;
         frameTimes[ftIdx] = frameMs; ftIdx = (ftIdx + 1) % 60; if (ftCount < 60) ftCount++;
         let sum = 0; for (let i = 0; i < ftCount; i++) sum += frameTimes[i];
@@ -207,27 +195,30 @@ export function useGameplayController(opts: GameplayControllerOptions) {
           } else {
             if (!clock.isRunning()) resumeClockAndAudio();
             const songMs = clock.nowMs();
-            const spec = typeof opts.audioEngine.getAudioSpectrum === 'function' ? opts.audioEngine.getAudioSpectrum() : null;
+            if (now - lastSpecMs >= 16.0 && typeof opts.audioEngine.getAudioSpectrum === 'function') {
+              lastSpecMs = now; cachedSpec = opts.audioEngine.getAudioSpectrum();
+            }
+            const spec = cachedSpec;
             const bassEnergy = spec?.bass ?? 0; const midEnergy = spec?.mid ?? 0; const highEnergy = spec?.high ?? 0;
             if (maniaEngine && maniaRenderer) {
               maniaEngine.update(songMs);
               const snap = maniaEngine.getFastSnapshot(); const startIdx = maniaEngine.getRenderStartIndex();
-              activeNoteIds.clear(); heldNoteIds.clear(); heldLanesScratch.length = 0;
+              heldLanesScratch.length = 0;
               const notesArr = maniaEngine.notes; const maxVisMs = songMs + 2500;
               for (let i = startIdx; i < notesArr.length; i++) {
                 const ns = notesArr[i];
                 if (ns.note.timeMs > maxVisMs && ns.state !== 'holding') break;
-                if (ns.state === 'pending' || ns.state === 'holding') activeNoteIds.add(ns.note.id);
-                if (ns.state === 'holding') { heldNoteIds.add(ns.note.id); heldLanesScratch.push(ns.note.lane); }
+                if (ns.state === 'holding') heldLanesScratch.push(ns.note.lane);
               }
               callbacks.stepFrame(dt, heldLanesScratch, null, false, songMs);
               const frame: ExtManiaFrame = {
-                notes: maniaNotes, activeNoteIds, heldNoteIds, snapshot: snap, scrollPosFn, dtSeconds: dt,
+                notes: maniaNotes, noteStates: notesArr, snapshot: snap, scrollPosFn, dtSeconds: dt,
                 bassEnergy, midEnergy, highEnergy, fftBins: spec?.bins, startIdx,
                 timingPoints: session.beatmap.timingPoints, bpm: session.beatmap.bpm, hidden: session.mods.hidden,
                 goldNoteIds, feverIntensity: callbacks.getFeverIntensity(), duelState: callbacks.getLiveHud().duel,
               };
               try { maniaRenderer.update(frame); } catch (err) { logOnce('[keyfall] mania render error:', err); }
+              hudCache.tickWorkMs = performance.now() - tickStart;
               pushHud(snap, now, avg);
               if (maniaEngine.isFinished(songMs)) { liveHudRef.current = callbacks.getLiveHud(); opts.audioEngine.stop(); optsRef.current.onFinish(maniaEngine.buildResult()); return; }
             } else if (stdEngine && stdRenderer) {
@@ -244,6 +235,7 @@ export function useGameplayController(opts: GameplayControllerOptions) {
                 bpm: session.beatmap.bpm, hidden: session.mods.hidden, goldNoteIds, feverIntensity: callbacks.getFeverIntensity(),
               };
               try { stdRenderer.update(stdFrame); } catch (err) { logOnce('[keyfall] std render error:', err); }
+              hudCache.tickWorkMs = performance.now() - tickStart;
               pushHud(snap, now, avg);
               if (stdEngine.isFinished(songMs)) { liveHudRef.current = callbacks.getLiveHud(); opts.audioEngine.stop(); optsRef.current.onFinish(stdEngine.buildResult()); return; }
             }

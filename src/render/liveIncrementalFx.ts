@@ -1,10 +1,12 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { clamp, easeOutCubic, FONT_DISPLAY, KF_CYAN, KF_INK } from './colorUtils';
+import { BitmapText, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { ensureKeyfallBitmapFonts, KF_FONT_POP } from './bitmapFonts';
+import { clamp, easeOutCubic, KF_CYAN, KF_INK } from './colorUtils';
+import { makeCanvas } from './proceduralPainters';
 
 export const KF_GOLD = 0xfbbf24;
 
-interface PopSlot { active: boolean; x: number; y: number; vy: number; life: number; maxLife: number; baseScale: number; node: Text; }
-interface SparkSlot { active: boolean; x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; life: number; maxLife: number; size: number; color: number; }
+interface PopSlot { active: boolean; x: number; y: number; vy: number; life: number; maxLife: number; baseScale: number; node: BitmapText; }
+interface SparkSlot { active: boolean; x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; life: number; maxLife: number; baseScale: number; sprite: Sprite; }
 interface ArcSlot { active: boolean; x0: number; x1: number; y: number; life: number; maxLife: number; color: number; offsets: Float32Array; }
 interface ShieldSlot { active: boolean; x: number; y: number; life: number; maxLife: number; }
 
@@ -15,14 +17,30 @@ const SHIELD_POOL = 4;
 const ARC_SEGMENTS = 9;
 const STAGGER_SLOTS = 3;
 const STAGGER_STEP_PX = 22;
+const SPARK_TEX_SIZE = 24;
 const HEX_ANGLES = new Float32Array(6);
 for (let i = 0; i < 6; i++) HEX_ANGLES[i] = (Math.PI / 3) * i - Math.PI / 6;
+
+function bakeArrivalSparkTex(): Texture {
+  const [c, ctx] = makeCanvas(SPARK_TEX_SIZE, SPARK_TEX_SIZE);
+  const half = SPARK_TEX_SIZE / 2;
+  const g = ctx.createRadialGradient(half, half, 0, half, half, half - 1);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.75, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, SPARK_TEX_SIZE, SPARK_TEX_SIZE);
+  return Texture.from(c);
+}
 
 /** Zero-GC pooled PixiJS FX layer for live Pulse pops, arrival sparks, Chain Arcs, and Shield breaks. */
 export class LiveIncrementalFx {
   public readonly container = new Container();
   private readonly fxGfx = new Graphics();
+  private readonly sparkLayer = new Container();
   private readonly popLayer = new Container();
+  private readonly sparkTex: Texture;
   private readonly pops: PopSlot[] = [];
   private readonly sparks: SparkSlot[] = [];
   private readonly arcs: ArcSlot[] = [];
@@ -32,20 +50,27 @@ export class LiveIncrementalFx {
   private reduceMotion = false; private gfxDirty = false;
 
   constructor() {
+    ensureKeyfallBitmapFonts();
     this.container.eventMode = 'none';
-    this.container.addChild(this.fxGfx, this.popLayer);
-    const style = new TextStyle({
-      fontFamily: FONT_DISPLAY, fontSize: 17, fontWeight: '700', fill: '#FFFFFF',
-      stroke: { color: '#050507', width: 4, join: 'round' }, letterSpacing: 0.4,
-    });
+    this.container.addChild(this.fxGfx, this.sparkLayer, this.popLayer);
+    this.sparkTex = bakeArrivalSparkTex();
+
     for (let i = 0; i < POP_POOL; i++) {
-      const node = new Text({ text: '', style });
-      node.anchor.set(0.5); node.visible = false;
+      const node = new BitmapText({
+        text: '',
+        style: { fontFamily: KF_FONT_POP, fontSize: 17 },
+      });
+      node.anchor.set(0.5);
+      node.visible = false;
       this.popLayer.addChild(node);
       this.pops.push({ active: false, x: 0, y: 0, vy: -52, life: 0, maxLife: 0.56, baseScale: 1, node });
     }
     for (let i = 0; i < SPARK_POOL; i++) {
-      this.sparks.push({ active: false, x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0, life: 0, maxLife: 0.48, size: 3, color: KF_CYAN });
+      const sprite = new Sprite(this.sparkTex);
+      sprite.anchor.set(0.5);
+      sprite.visible = false;
+      this.sparkLayer.addChild(sprite);
+      this.sparks.push({ active: false, x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0, life: 0, maxLife: 0.48, baseScale: 0.4, sprite });
     }
     for (let i = 0; i < ARC_POOL; i++) {
       this.arcs.push({ active: false, x0: 0, x1: 0, y: 0, life: 0, maxLife: 0.16, color: KF_CYAN, offsets: new Float32Array(ARC_SEGMENTS) });
@@ -55,7 +80,12 @@ export class LiveIncrementalFx {
 
   setReduceMotion(value: boolean): void {
     this.reduceMotion = value;
-    if (value) for (let i = 0; i < SPARK_POOL; i++) this.sparks[i].active = false;
+    if (value) {
+      for (let i = 0; i < SPARK_POOL; i++) {
+        this.sparks[i].active = false;
+        this.sparks[i].sprite.visible = false;
+      }
+    }
   }
 
   private spawnPop(x: number, y: number, text: string, tint: number, scale: number, maxLife: number): void {
@@ -63,7 +93,8 @@ export class LiveIncrementalFx {
     this.popCursor = (this.popCursor + 1) % POP_POOL;
     slot.active = true; slot.x = x; slot.y = y; slot.vy = this.reduceMotion ? -14 : -54;
     slot.life = 0; slot.maxLife = maxLife; slot.baseScale = scale;
-    slot.node.text = text; slot.node.tint = tint;
+    if (slot.node.text !== text) slot.node.text = text;
+    slot.node.tint = tint;
     slot.node.position.set(x, y);
     slot.node.scale.set(this.reduceMotion ? scale : scale * 1.2);
     slot.node.alpha = 1; slot.node.visible = true;
@@ -97,7 +128,13 @@ export class LiveIncrementalFx {
       s.cx = (x + targetX) * 0.5 + spread + (Math.random() - 0.5) * 32;
       s.cy = Math.min(popY, targetY) - 48 - Math.random() * 58;
       s.x1 = targetX; s.y1 = targetY; s.life = 0;
-      s.maxLife = 0.42 + i * 0.06; s.size = isGold ? 3.8 : 2.6; s.color = color;
+      s.maxLife = 0.42 + i * 0.06;
+      s.baseScale = (isGold ? 3.8 : 2.6) / (SPARK_TEX_SIZE * 0.32);
+      s.sprite.tint = color;
+      s.sprite.position.set(s.x0, s.y0);
+      s.sprite.scale.set(s.baseScale);
+      s.sprite.alpha = 0.94;
+      s.sprite.visible = true;
     }
   }
 
@@ -133,8 +170,22 @@ export class LiveIncrementalFx {
       p.node.alpha = t < 0.65 ? 1 : clamp((1 - t) / 0.35, 0, 1);
     }
 
+    for (let i = 0; i < SPARK_POOL; i++) {
+      const s = this.sparks[i];
+      if (!s.active) continue;
+      s.life += dt;
+      const raw = s.life / s.maxLife;
+      if (raw >= 1) { s.active = false; s.sprite.visible = false; continue; }
+      const t = easeOutCubic(raw), inv = 1 - t;
+      s.sprite.position.set(
+        inv * inv * s.x0 + 2 * inv * t * s.cx + t * t * s.x1,
+        inv * inv * s.y0 + 2 * inv * t * s.cy + t * t * s.y1,
+      );
+      s.sprite.scale.set(s.baseScale * (1.1 - raw * 0.4));
+      s.sprite.alpha = raw < 0.78 ? 0.94 : (1 - raw) / 0.22;
+    }
+
     let anyGfx = false;
-    for (let i = 0; i < SPARK_POOL && !anyGfx; i++) if (this.sparks[i].active) anyGfx = true;
     for (let i = 0; i < ARC_POOL && !anyGfx; i++) if (this.arcs[i].active) anyGfx = true;
     for (let i = 0; i < SHIELD_POOL && !anyGfx; i++) if (this.shields[i].active) anyGfx = true;
     if (!anyGfx) { if (this.gfxDirty) { this.fxGfx.clear(); this.gfxDirty = false; } return; }
@@ -142,20 +193,6 @@ export class LiveIncrementalFx {
     const g = this.fxGfx;
     g.clear();
     this.gfxDirty = true;
-
-    for (let i = 0; i < SPARK_POOL; i++) {
-      const s = this.sparks[i];
-      if (!s.active) continue;
-      s.life += dt;
-      const raw = s.life / s.maxLife;
-      if (raw >= 1) { s.active = false; continue; }
-      const t = easeOutCubic(raw), inv = 1 - t;
-      const x = inv * inv * s.x0 + 2 * inv * t * s.cx + t * t * s.x1;
-      const y = inv * inv * s.y0 + 2 * inv * t * s.cy + t * t * s.y1;
-      const a = raw < 0.78 ? 0.94 : (1 - raw) / 0.22;
-      g.circle(x, y, s.size * (1.1 - raw * 0.4)).fill({ color: s.color, alpha: a });
-      g.circle(x, y, s.size * 0.5).fill({ color: KF_INK, alpha: a * 0.9 });
-    }
 
     for (let i = 0; i < ARC_POOL; i++) {
       const a = this.arcs[i];
@@ -199,12 +236,16 @@ export class LiveIncrementalFx {
 
   clear(): void {
     for (let i = 0; i < POP_POOL; i++) { this.pops[i].active = false; this.pops[i].node.visible = false; }
-    for (let i = 0; i < SPARK_POOL; i++) this.sparks[i].active = false;
+    for (let i = 0; i < SPARK_POOL; i++) { this.sparks[i].active = false; this.sparks[i].sprite.visible = false; }
     for (let i = 0; i < ARC_POOL; i++) this.arcs[i].active = false;
     for (let i = 0; i < SHIELD_POOL; i++) this.shields[i].active = false;
     this.laneStagger.fill(0);
     this.fxGfx.clear(); this.gfxDirty = false;
   }
 
-  destroy(): void { this.clear(); this.container.destroy({ children: true }); }
+  destroy(): void {
+    this.clear();
+    this.sparkTex.destroy(true);
+    this.container.destroy({ children: true });
+  }
 }

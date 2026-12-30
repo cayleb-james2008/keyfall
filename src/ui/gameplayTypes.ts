@@ -36,32 +36,46 @@ export const EMPTY_LIVE_HUD: LiveIncrementalHudState = {
   shieldLeft: 0, shieldMax: 0, rivalHp: 0, rivalMaxHp: 0, rivalBroken: false,
 };
 
+import { formatPulse } from '../incremental/economyMath';
 import { formatAccuracy, formatScore } from './format';
 
 export interface HudDomRefs {
-  progressFillRef: React.RefObject<HTMLDivElement | null>;
-  hpFillRef: React.RefObject<HTMLDivElement | null>;
-  hpValRef: React.RefObject<HTMLSpanElement | null>;
-  scoreRef: React.RefObject<HTMLDivElement | null>;
-  accRef: React.RefObject<HTMLSpanElement | null>;
-  fpsRef: React.RefObject<HTMLSpanElement | null>;
+  progressFillRef: React.RefObject<HTMLDivElement | null>; hpFillRef: React.RefObject<HTMLDivElement | null>;
+  hpValRef: React.RefObject<HTMLSpanElement | null>; scoreRef: React.RefObject<HTMLDivElement | null>;
+  accRef: React.RefObject<HTMLSpanElement | null>; fpsRef: React.RefObject<HTMLSpanElement | null>;
+  pulseRef?: React.RefObject<HTMLSpanElement | null>; feverFillRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-export function paintHudDom(refs: HudDomRefs, snap: GameSnapshot, fps: number, avgMs: number, updateFps: boolean): void {
-  const pct = Math.max(0, Math.min(100, snap.progress * 100));
-  const hp = Math.max(0, Math.min(100, snap.hp));
-  if (refs.progressFillRef.current) refs.progressFillRef.current.style.width = `${pct.toFixed(1)}%`;
-  if (refs.hpFillRef.current) {
-    refs.hpFillRef.current.style.width = `${hp.toFixed(1)}%`;
-    refs.hpFillRef.current.dataset.low = hp < 30 ? 'true' : 'false';
+export interface HudDomCache { score: number; accQ: number; combo: number; progressQ: number; hpQ: number; hpLow: boolean; feverQ: number; pulse: number; tickWorkMs: number; fpsText: string; }
+export const createHudDomCache = (): HudDomCache => ({ score: -1, accQ: -1, combo: -1, progressQ: -1, hpQ: -1, hpLow: false, feverQ: -1, pulse: -1, tickWorkMs: 0, fpsText: '' });
+
+export function paintHudDom(
+  refs: HudDomRefs, snap: GameSnapshot, fps: number, avgMs: number, updateFps: boolean,
+  cache?: HudDomCache, liveHud?: LiveIncrementalHudState,
+): void {
+  const progQ = Math.round(Math.max(0, Math.min(1, snap.progress)) * 1000);
+  if (refs.progressFillRef.current && (!cache || progQ !== cache.progressQ)) {
+    refs.progressFillRef.current.style.transform = `scaleX(${(progQ / 1000).toFixed(3)})`; if (cache) cache.progressQ = progQ;
   }
-  if (refs.hpValRef.current) {
-    refs.hpValRef.current.textContent = `${Math.round(hp)}%`;
-    refs.hpValRef.current.dataset.low = hp < 30 ? 'true' : 'false';
+  const hp = Math.max(0, Math.min(100, snap.hp)), hpQ = Math.round(hp * 10), hpLow = hp < 30;
+  if (!cache || hpQ !== cache.hpQ || hpLow !== cache.hpLow) {
+    if (refs.hpFillRef.current) { refs.hpFillRef.current.style.transform = `scaleX(${(hpQ / 1000).toFixed(3)})`; refs.hpFillRef.current.dataset.low = hpLow ? 'true' : 'false'; }
+    if (refs.hpValRef.current) { refs.hpValRef.current.textContent = `${Math.round(hp)}%`; refs.hpValRef.current.dataset.low = hpLow ? 'true' : 'false'; }
+    if (cache) { cache.hpQ = hpQ; cache.hpLow = hpLow; }
   }
-  if (refs.scoreRef.current) refs.scoreRef.current.textContent = formatScore(snap.score);
-  if (refs.accRef.current) refs.accRef.current.textContent = formatAccuracy(snap.accuracy);
-  if (updateFps && refs.fpsRef.current) refs.fpsRef.current.textContent = `${Math.round(fps)} FPS · ${avgMs.toFixed(1)}ms`;
+  if (cache) cache.combo = snap.combo;
+  if (refs.scoreRef.current && (!cache || snap.score !== cache.score)) { refs.scoreRef.current.textContent = formatScore(snap.score); if (cache) cache.score = snap.score; }
+  const accQ = Math.round(snap.accuracy * 100);
+  if (refs.accRef.current && (!cache || accQ !== cache.accQ)) { refs.accRef.current.textContent = formatAccuracy(snap.accuracy); if (cache) cache.accQ = accQ; }
+  if (liveHud) {
+    const fQ = Math.round(Math.max(0, Math.min(100, liveHud.feverPct)) * 10);
+    if (refs.feverFillRef?.current && (!cache || fQ !== cache.feverQ)) { refs.feverFillRef.current.style.transform = `scaleX(${(fQ / 1000).toFixed(3)})`; if (cache) cache.feverQ = fQ; }
+    if (refs.pulseRef?.current && (!cache || liveHud.liveRunPulse !== cache.pulse)) { refs.pulseRef.current.textContent = `+${formatPulse(liveHud.liveRunPulse)} Pulse`; if (cache) cache.pulse = liveHud.liveRunPulse; }
+  }
+  if (updateFps && refs.fpsRef.current) {
+    const fpsText = `${Math.round(fps)} FPS · ${avgMs.toFixed(1)}ms`;
+    if (!cache || fpsText !== cache.fpsText) { refs.fpsRef.current.textContent = fpsText; if (cache) cache.fpsText = fpsText; }
+  }
 }
 
 export interface GameplayControllerOptions {
@@ -91,12 +105,9 @@ export interface HitsoundExt {
 
 export type ExtManiaRenderer = ManiaRenderer & {
   triggerHit?: (lane: number, judgment: JudgmentType, isHoldTail?: boolean, isGold?: boolean) => void;
-  triggerPulsePop?: (lane: number, text: string, isGold?: boolean) => void;
-  triggerChainArc?: () => void;
-  triggerShieldBreak?: (lane: number) => void;
-  fireDuelBolt?: (fromPlayer: boolean, isGold?: boolean) => void;
-  setVideoActive?: (active: boolean) => void;
-  setVisualMode?: (mode: VisualMode) => void;
+  triggerPulsePop?: (lane: number, text: string, isGold?: boolean) => void; triggerChainArc?: () => void;
+  triggerShieldBreak?: (lane: number) => void; fireDuelBolt?: (fromPlayer: boolean, isGold?: boolean) => void;
+  setVideoActive?: (active: boolean) => void; setVisualMode?: (mode: VisualMode) => void;
 };
 
 export type ExtStdRenderer = Omit<StdRenderer, 'setOptions'> & {

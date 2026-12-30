@@ -55,9 +55,8 @@ export class ManiaRenderer {
   private stageX = 0; private stageW = 400; private receptorY = 0; private recH = 76;
   private clipMinY = 0; private clipMaxY = 600;
   private prevPressed: [boolean, boolean, boolean, boolean] = [false, false, false, false];
-  private lastFeverBucket = -1;
-  private stageDirty = true;
-  private coverDirty = true;
+  private lastFeverBucket = -1; private stageDirty = true; private coverDirty = true;
+  private lastBackdropMs = -1000; private backdropDtAcc = 0;
 
   constructor(options: ManiaRenderOptions) {
     this.opts = {
@@ -212,7 +211,10 @@ export class ManiaRenderer {
       this.barlines.syncTiming(frame.timingPoints ?? this.opts.timingPoints, frame.bpm ?? this.opts.bpm);
     }
     this.backdrop.syncTexture(this.textures.stageBackdrop);
-    this.backdrop.update(pulse, snapshot.songTimeMs, dtSeconds, this.opts.reduceMotion ? 0 : frame.midEnergy, frame.fftBins, frame.highEnergy);
+    this.backdropDtAcc += dtSeconds; const bNow = performance.now();
+    if (bNow - this.lastBackdropMs >= 16.0) {
+      this.lastBackdropMs = bNow; this.backdrop.update(pulse, snapshot.songTimeMs, this.backdropDtAcc, this.opts.reduceMotion ? 0 : frame.midEnergy, frame.fftBins, frame.highEnergy); this.backdropDtAcc = 0;
+    }
 
     if (this.stageDirty || feverBucket !== this.lastFeverBucket) {
       this.stageDirty = false;
@@ -253,7 +255,7 @@ export class ManiaRenderer {
     this.keyOverlay.update(snapshot.lanePressed, snapshot.lanePressCounts, snapshot.kps, this.opts.skin.colors.lanes, borderColor, dtSeconds);
 
     layoutManiaNotes({
-      notes, startIdx: frame.startIdx, activeNoteIds: frame.activeNoteIds, heldNoteIds: frame.heldNoteIds, goldNoteIds: frame.goldNoteIds,
+      notes, noteStates: frame.noteStates, startIdx: frame.startIdx, activeNoteIds: frame.activeNoteIds, heldNoteIds: frame.heldNoteIds, goldNoteIds: frame.goldNoteIds,
       notesPool: this.ensurePool(this.noteSpritePool, 140, this.textures.notes[0]),
       bodyPool: this.ensurePool(this.lnBodyPool, 64, this.textures.lnBodies[0]),
       capPool: this.ensurePool(this.lnCapPool, 64, this.textures.lnCaps[0]),
@@ -285,11 +287,8 @@ export class ManiaRenderer {
   }
 
   destroy(): void {
-    this.rivalHighway?.destroy(); this.barlines.destroy();
-    this.backdrop.destroy(); this.feedback.destroy(); this.liveFx.destroy();
-    this.particles.destroy(); this.errorBar.destroy(); this.keyOverlay.destroy();
-    this.hud.destroy(); this.textures.destroy(); this.root.destroy({ children: true });
+    this.rivalHighway?.destroy(); this.barlines.destroy(); this.backdrop.destroy(); this.feedback.destroy(); this.liveFx.destroy();
+    this.particles.destroy(); this.errorBar.destroy(); this.keyOverlay.destroy(); this.hud.destroy(); this.textures.destroy(); this.root.destroy({ children: true });
   }
 }
-
 export function createManiaRenderer(options: ManiaRenderOptions): ManiaRenderer { return new ManiaRenderer(options); }

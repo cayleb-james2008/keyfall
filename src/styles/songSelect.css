@@ -27,8 +27,10 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  transform: scale(1.12);
-  filter: blur(46px) brightness(0.28) saturate(1.25);
+  transform: scale(1.08) translateZ(0);
+  filter: blur(24px) brightness(0.28) saturate(1.25);
+  will-change: opacity;
+  contain: strict;
   animation: kf-bg-fade 380ms var(--ease-out) both;
 }
 
@@ -90,8 +92,7 @@
   align-items: center;
   gap: 16px;
   border-bottom: 1px solid var(--hairline);
-  background: rgba(5, 5, 7, 0.82);
-  backdrop-filter: blur(10px);
+  background: rgba(5, 5, 7, 0.92);
 }
 
 /* Search field inside Song Wheel floating strip */
