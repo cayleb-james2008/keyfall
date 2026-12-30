@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, X } from 'lucide-react';
+import { Lock, Pause, Play, RotateCcw, X } from 'lucide-react';
 import {
   FOUR_KEY_LORE,
   LORE_TABLETS,
@@ -7,19 +7,25 @@ import {
   SOVEREIGN_TITLE,
   getUnlockedTabletIds,
 } from '../lore/sovereignLore';
+import { SOVEREIGN_ASSETS } from '../lore/sovereignSpeech';
+import { SovereignHologram } from './SovereignHologram';
 
 export interface SovereignCodexModalProps {
   open: boolean;
   onClose: () => void;
   bestScores: Record<string, { grade: string; score: number }>;
   currentEra: number;
+  reduceMotion?: boolean;
 }
 
 const ROMAN_ERAS = ['I', 'II', 'III', 'IV', 'V'];
 
-export function SovereignCodexModal({ open, onClose, bestScores, currentEra }: SovereignCodexModalProps) {
+export function SovereignCodexModal({ open, onClose, bestScores, currentEra, reduceMotion = false }: SovereignCodexModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [selectedId, setSelectedId] = useState<string>(LORE_TABLETS[0].id);
+  const [reciteChars, setReciteChars] = useState(0);
+  const [holoPaused, setHoloPaused] = useState(false);
+  const [replayNonce, setReplayNonce] = useState(0);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -46,6 +52,26 @@ export function SovereignCodexModal({ open, onClose, bestScores, currentEra }: S
   const activeTablet = LORE_TABLETS.find((t) => t.id === selectedId) ?? LORE_TABLETS[0];
   const activeLocked = !unlockedIds.has(activeTablet.id);
   const eraLabel = ROMAN_ERAS[Math.max(0, Math.min(ROMAN_ERAS.length - 1, currentEra - 1))] ?? String(currentEra);
+  const reciteText = activeLocked ? `Unlock requirement: ${activeTablet.unlockHint}` : activeTablet.inscription;
+
+  useEffect(() => {
+    if (!open) return;
+    if (reduceMotion) {
+      setReciteChars(reciteText.length);
+      return;
+    }
+    setReciteChars(0);
+    let idx = 0;
+    const id = window.setInterval(() => {
+      idx += 1;
+      setReciteChars(idx);
+      if (idx >= reciteText.length) window.clearInterval(id);
+    }, 22);
+    return () => window.clearInterval(id);
+  }, [open, activeTablet.id, reciteText, reduceMotion, replayNonce]);
+
+  const isReciting = open && !reduceMotion && !holoPaused && reciteChars < reciteText.length;
+  const shownInscription = reduceMotion ? reciteText : reciteText.slice(0, reciteChars);
 
   return (
     <dialog
@@ -56,8 +82,42 @@ export function SovereignCodexModal({ open, onClose, bestScores, currentEra }: S
       onCancel={(e) => { e.preventDefault(); onClose(); }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-        <div className="kf-codex-dialog__plate">
-          <img src="/mascot/sovereign-plate.webp" alt="The Veiled Sovereign" />
+        <div
+          className="kf-codex-dialog__plate kf-codex-dialog__plate--holo"
+          style={{ backgroundImage: `linear-gradient(180deg, rgba(7,8,12,0.42), rgba(7,8,12,0.88)), url(${SOVEREIGN_ASSETS.throneBackdrop})` }}
+        >
+          {open && (
+            <SovereignHologram
+              size="stage"
+              mood={isReciting ? 'speaking' : 'vigil'}
+              speaking={isReciting}
+              speakingChar={reciteText[reciteChars - 1]}
+              charIndex={reciteChars}
+              showPedestal
+              reduceMotion={reduceMotion}
+              paused={holoPaused}
+            />
+          )}
+          <div className="kf-codex-holo-controls">
+            <button
+              type="button"
+              className="kf-btn kf-btn--sm kf-btn--ghost"
+              aria-label={holoPaused ? 'Play hologram animation' : 'Pause hologram animation'}
+              onClick={() => setHoloPaused((p) => !p)}
+            >
+              {holoPaused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+              <span>{holoPaused ? 'Play' : 'Pause'}</span>
+            </button>
+            <button
+              type="button"
+              className="kf-btn kf-btn--sm kf-btn--ghost"
+              aria-label="Replay tablet recitation"
+              onClick={() => { setHoloPaused(false); setReplayNonce((n) => n + 1); }}
+            >
+              <RotateCcw size={11} aria-hidden="true" />
+              <span>Recite</span>
+            </button>
+          </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h2 id="sovereign-codex-title" style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 18, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--gold)' }}>
@@ -138,7 +198,7 @@ export function SovereignCodexModal({ open, onClose, bestScores, currentEra }: S
             </span>
           </div>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: activeLocked ? 'var(--ink-2)' : 'var(--ink)' }}>
-            {activeLocked ? `Unlock requirement: ${activeTablet.unlockHint}` : activeTablet.inscription}
+            {shownInscription}
           </p>
         </div>
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { startStitchEditsJob, subscribeJobEvents, type JobEvent } from '../api/client';
+import { SovereignCommStrip } from './SovereignCommStrip';
 
 interface StitchEditsModalProps {
   open: boolean;
@@ -84,13 +85,15 @@ export function StitchEditsModal({ open, onClose, onSongAdded }: StitchEditsModa
       </div>
 
       <div className="kf-modal-body">
-        <div className="kf-forge-sovereign">
-          <img src="/mascot/sovereign-seal.webp" alt="" />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span className="kf-forge-sovereign__title">THE VEILED SOVEREIGN — EDIT WEAVER</span>
-            <span className="kf-forge-sovereign__whisper">Chronicles braided into one unbroken vigil</span>
-          </div>
-        </div>
+        {open && (
+          <SovereignCommStrip
+            kicker="THE VEILED SOVEREIGN — EDIT WEAVER"
+            message={busy ? 'Braiding your reels into one unbroken vigil…' : 'Chronicles braided into one unbroken vigil.'}
+            mood={busy ? 'weaving' : 'speaking'}
+            compact
+            testId="stitch-sovereign-comm"
+          />
+        )}
         <div className="kf-field">
           <label htmlFor="stitch-title" className="kf-field-label">Journey Title</label>
           <input

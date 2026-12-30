@@ -7,7 +7,7 @@ export const CUTSCENES: Record<EraNumber, CutsceneScript> = {
     title: 'Sanctum Threshold',
     rival: 'THE VEILED SOVEREIGN',
     subtitle: 'Rite of the Four Keys',
-    plateUrl: '/mascot/sovereign-plate.webp',
+    plateUrl: '/mascot/sanctum-throne-backdrop.webp',
     accent: '#7F9DF2',
     rootFreqHz: 55.0,
     beats: [

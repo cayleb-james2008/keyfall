@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Disc3, Sparkles, Zap } from 'lucide-react';
 import type { GameResult, JudgmentType } from '../types/replay';
 import { formatAccuracy, formatScore, gradeColor, judgmentColor } from './format';
 import { classifyAccomplishment } from '../core/accomplishment';
+import { getResultsVerdict, tierToSovereignMood } from '../lore/sovereignSpeech';
 import { AccomplishmentCrest } from './AccomplishmentCrest';
+import { SovereignHologram } from './SovereignHologram';
 import { HitErrorScatter } from './HitErrorScatter';
 
 export interface CircuitRewardSummary {
@@ -44,6 +46,20 @@ export function ResultsView({
 }: ResultsViewProps) {
   const [justSlotted, setJustSlotted] = useState(false);
   const acc = classifyAccomplishment(result);
+  const verdict = getResultsVerdict(result, acc.tier);
+  const [verdictChars, setVerdictChars] = useState(reduceMotion ? verdict.length : 0);
+
+  useEffect(() => {
+    if (reduceMotion) { setVerdictChars(verdict.length); return; }
+    setVerdictChars(0);
+    let idx = 0;
+    const id = window.setInterval(() => {
+      idx += 1; setVerdictChars(idx);
+      if (idx >= verdict.length) window.clearInterval(id);
+    }, 24);
+    return () => window.clearInterval(id);
+  }, [verdict, reduceMotion]);
+  const verdictTyping = !reduceMotion && verdictChars < verdict.length;
   const totalJudgments = Math.max(1, JUDGMENT_ORDER.reduce((sum, k) => sum + (result.judgments[k] ?? 0), 0));
   const lengthMs = Math.max(1000, ...result.hitEvents.map((e) => e.targetTimeMs));
   const meanLabel = `${result.meanErrorMs >= 0 ? '+' : ''}${result.meanErrorMs.toFixed(1)} ms`;
@@ -108,13 +124,21 @@ export function ResultsView({
         <div className="kf-results-grid">
           <section style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }} aria-label="Score summary">
             <div className="kf-accomplishment-banner" data-testid="results-accomplishment" data-tier={acc.tier}>
+              <SovereignHologram
+                size="compact"
+                mood={tierToSovereignMood(acc.tier)}
+                speaking={verdictTyping}
+                speakingChar={verdict[verdictChars - 1]}
+                charIndex={verdictChars}
+                reduceMotion={reduceMotion}
+              />
               <AccomplishmentCrest tier={acc.tier} size="badge" animated={!reduceMotion} />
               <div className="kf-accomplishment-copy">
                 <div className="kf-accomplishment-row">
                   <span className="kf-accomplishment-stamp">{acc.stamp}</span>
                   <span className="kf-accomplishment-headline">{acc.headline}</span>
                 </div>
-                <span className="kf-accomplishment-subline">{acc.subline}</span>
+                <span className="kf-accomplishment-subline">{reduceMotion ? verdict : verdict.slice(0, verdictChars)}</span>
               </div>
             </div>
 

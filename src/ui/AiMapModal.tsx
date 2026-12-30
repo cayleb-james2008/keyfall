@@ -9,6 +9,7 @@ import {
   type JobEvent,
 } from '../api/client';
 import { AiMapOptions } from './AiMapOptions';
+import { SovereignCommStrip } from './SovereignCommStrip';
 import { SOVEREIGN_FORGE_WHISPERS } from '../lore/sovereignLore';
 
 interface AiMapModalProps {
@@ -166,13 +167,15 @@ export function AiMapModal({ open, onClose, onSongAdded }: AiMapModalProps) {
       </div>
 
       <div className="kf-modal-body">
-        <div className="kf-forge-sovereign">
-          <img src="/mascot/sovereign-seal.webp" alt="" />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span className="kf-forge-sovereign__title">THE VEILED SOVEREIGN — AI SCORE WEAVER</span>
-            <span className="kf-forge-sovereign__whisper">{SOVEREIGN_FORGE_WHISPERS[busy ? elapsedSec % SOVEREIGN_FORGE_WHISPERS.length : 0]}</span>
-          </div>
-        </div>
+        {open && (
+          <SovereignCommStrip
+            kicker="THE VEILED SOVEREIGN — AI SCORE WEAVER"
+            message={SOVEREIGN_FORGE_WHISPERS[busy ? elapsedSec % SOVEREIGN_FORGE_WHISPERS.length : 0]}
+            mood={busy ? 'weaving' : 'speaking'}
+            compact
+            testId="forge-sovereign-comm"
+          />
+        )}
         <div className="kf-seg" role="tablist" aria-label="Song source" style={{ width: 'fit-content' }}>
           {TABS.map((item) => (
             <button

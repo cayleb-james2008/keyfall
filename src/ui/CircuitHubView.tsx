@@ -24,6 +24,7 @@ export interface CircuitHubViewProps {
   onChallengeRival?: (era: EraNumber, overrideSongId?: string | null) => void;
   onOpenSkinModal: () => void;
   onOpenSettingsModal: () => void;
+  onOpenCodex?: () => void;
   circuitEnabled?: boolean;
   onToggleCircuit?: () => void;
 }
@@ -40,7 +41,7 @@ function describeNode(node: UpgradeDefinition, lvl: number, totalPulse: string, 
 }
 
 export function CircuitHubView({
-  songs = [], reduceMotion, onChangeView, onOpenCutscene, onChallengeRival, onOpenSkinModal, onOpenSettingsModal, circuitEnabled = true, onToggleCircuit,
+  songs = [], reduceMotion, onChangeView, onOpenCutscene, onChallengeRival, onOpenSkinModal, onOpenSettingsModal, onOpenCodex, circuitEnabled = true, onToggleCircuit,
 }: CircuitHubViewProps) {
   const pulse = useCircuitStore((s) => s.hz);
   const totalPulse = useCircuitStore((s) => s.totalHz);
@@ -131,6 +132,7 @@ export function CircuitHubView({
         onChangeView={onChangeView}
         onOpenSkinModal={onOpenSkinModal}
         onOpenSettingsModal={onOpenSettingsModal}
+        onOpenCodex={onOpenCodex}
         circuitEnabled={circuitEnabled}
         onToggleCircuit={onToggleCircuit}
       />

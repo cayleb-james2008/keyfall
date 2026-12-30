@@ -63,8 +63,9 @@
 
 .kf-track-kicker {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.08em;

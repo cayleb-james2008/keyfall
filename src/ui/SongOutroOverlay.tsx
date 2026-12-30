@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameResult } from '../types/replay';
 import { classifyAccomplishment, type AccomplishmentTier } from '../core/accomplishment';
 import { AccomplishmentCrest } from './AccomplishmentCrest';
+import { SovereignHologram } from './SovereignHologram';
+import { SOVEREIGN_ASSETS, tierToSovereignMood } from '../lore/sovereignSpeech';
 import { formatAccuracy, formatScore } from './format';
 
 export interface SongOutroOverlayProps {
@@ -166,6 +168,19 @@ export function SongOutroOverlay({
   const mountAtRef = useRef(0);
   const exitTimerRef = useRef<number | null>(null);
   const [exiting, setExiting] = useState(false);
+  const [subChars, setSubChars] = useState(reduceMotion ? acc.subline.length : 0);
+
+  useEffect(() => {
+    if (reduceMotion) { setSubChars(acc.subline.length); return; }
+    setSubChars(0);
+    let idx = 0;
+    const id = window.setInterval(() => {
+      idx += 1; setSubChars(idx);
+      if (idx >= acc.subline.length) window.clearInterval(id);
+    }, 28);
+    return () => window.clearInterval(id);
+  }, [acc.subline, reduceMotion]);
+  const isSpeaking = !reduceMotion && subChars < acc.subline.length;
 
   const triggerExit = useCallback(() => {
     if (doneRef.current) return;
@@ -221,7 +236,7 @@ export function SongOutroOverlay({
       {coverUrl && <div className="kf-outro-cover" style={{ backgroundImage: `url(${coverUrl})` }} aria-hidden="true" />}
       <div className="kf-outro-vignette" aria-hidden="true" />
       <canvas ref={canvasRef} className="kf-outro-canvas" aria-hidden="true" />
-      <div className="kf-sovereign-watermark" aria-hidden="true"><img src="/mascot/sovereign-seal.webp" alt="" /></div>
+      <div className="kf-sovereign-watermark" aria-hidden="true"><img src={SOVEREIGN_ASSETS.emblem} alt="" /></div>
       <div className="kf-outro-card">
         <div className="kf-outro-meta">
           <span>{result.mode === 'mania' ? '4K' : 'Std'}</span><span className="kf-outro-dot">·</span>
@@ -234,7 +249,17 @@ export function SongOutroOverlay({
             </span>
           )}
         </div>
-        <div className="kf-outro-crest-wrap"><AccomplishmentCrest tier={acc.tier} size="hero" animated={!reduceMotion} /></div>
+        <div className="kf-outro-crest-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+          <SovereignHologram
+            size="compact"
+            mood={tierToSovereignMood(acc.tier)}
+            speaking={isSpeaking}
+            speakingChar={acc.subline[subChars - 1]}
+            charIndex={subChars}
+            reduceMotion={reduceMotion}
+          />
+          <AccomplishmentCrest tier={acc.tier} size="hero" animated={!reduceMotion} />
+        </div>
         <div className="kf-outro-stamp">{acc.stamp}</div>
         <h2 className="kf-outro-headline">{acc.headline}</h2>
         <p className="kf-outro-subline">{acc.subline}</p>

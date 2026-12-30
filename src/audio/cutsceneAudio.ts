@@ -99,7 +99,7 @@ export class CutsceneAudioEngine {
     this.playTone(ctx, now, root * 2.4, Math.max(28, root * 0.75), 0.5, level * 1.15, 'sine');
   }
 
-  playDialogueTick(accentHex?: string): void {
+  playDialogueTick(accentHex?: string, speaker?: string): void {
     if (this.muted || this.volume <= 0.001) return;
     const perfNow = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (perfNow - this.lastTickMs < 38) return;
@@ -107,9 +107,16 @@ export class CutsceneAudioEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const base = accentHex === '#FF3D2E' ? 740 : accentHex === '#F4F2ED' ? 860 : 620;
     const jitter = 1 + (Math.random() * 2 - 1) * 0.028;
-    this.playTone(ctx, ctx.currentTime, base * jitter, base * 0.78 * jitter, 0.024, this.volume * 0.07, 'triangle');
+    const now = ctx.currentTime;
+    if (speaker && speaker.toUpperCase().includes('SOVEREIGN')) {
+      this.playTone(ctx, now, 210 * jitter, 186 * jitter, 0.068, this.volume * 0.065, 'triangle');
+      this.playTone(ctx, now, 315 * jitter, 288 * jitter, 0.056, this.volume * 0.04, 'sine');
+      return;
+    }
+
+    const base = accentHex === '#FF3D2E' ? 740 : accentHex === '#F4F2ED' ? 860 : 620;
+    this.playTone(ctx, now, base * jitter, base * 0.78 * jitter, 0.024, this.volume * 0.07, 'triangle');
   }
 
   playAdvanceChime(): void {

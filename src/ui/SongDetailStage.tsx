@@ -5,6 +5,8 @@ import type { GradeType } from '../types/replay';
 import { getExportOszUrl, subscribeJobEvents, upgradeSongToNeural } from '../api/client';
 import { NpsSparkline } from './NpsSparkline';
 import { SongVideoButton } from './SongVideoButton';
+import { SovereignCommStrip } from './SovereignCommStrip';
+import { getTrackWhisper } from '../lore/sovereignSpeech';
 import { formatCount, formatIntensityTier, formatMapperLabel, formatStars, formatTime, gradeColor, scrollSpeedToMs } from './format';
 
 const DRAWER_MODS: ReadonlyArray<{ key: keyof ModFlags; code: string; name: string }> = [
@@ -159,10 +161,7 @@ export function SongDetailStage(props: SongDetailStageProps) {
             )}
           </div>
           {props.onOpenCodex && (
-            <button type="button" className="kf-sovereign-whisper" onClick={props.onOpenCodex}>
-              <img src="/mascot/sovereign-seal.webp" alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />
-              <span>Inscribed by the Veiled Sovereign · Codex</span>
-            </button>
+            <SovereignCommStrip kicker="THE VEILED SOVEREIGN · CODEX" message={getTrackWhisper(song, diff)} audioReactive reduceMotion={reduceMotion} onOpenCodex={props.onOpenCodex} compact testId="song-sovereign-comm" />
           )}
         </div>
       </div>
