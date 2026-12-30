@@ -69,15 +69,12 @@ export function GameplayView({
   return (
     <main className="kf-gameplay-shell" aria-label="Active rhythm gameplay">
       <div className="kf-hud-progress" aria-hidden="true">
-        <div ref={hudDomRefs?.progressFillRef} className="kf-hud-progress-fill" style={{ width: `${progressPct}%` }} />
+        <div ref={hudDomRefs?.progressFillRef} className="kf-hud-progress-fill" style={{ width: '100%', transformOrigin: 'left center', transform: `scaleX(${(progressPct / 100).toFixed(3)})` }} />
       </div>
 
       {showFever && (
-        <div
-          className="kf-hud-fever-rail" data-active={feverActive} data-testid="hud-fever-rail"
-          role="progressbar" aria-label="Fever gauge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(feverPct)}
-        >
-          <div className="kf-hud-fever-fill" data-active={feverActive} style={{ width: `${feverPct.toFixed(1)}%` }} />
+        <div className="kf-hud-fever-rail" data-active={feverActive} data-testid="hud-fever-rail" role="progressbar" aria-label="Fever gauge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(feverPct)}>
+          <div ref={hudDomRefs?.feverFillRef} className="kf-hud-fever-fill" data-active={feverActive} style={{ width: '100%', transformOrigin: 'left center', transform: `scaleX(${(feverPct / 100).toFixed(3)})` }} />
         </div>
       )}
 
@@ -109,7 +106,7 @@ export function GameplayView({
         <div className="kf-hud-left">
           <div className="kf-hud-hp-row">
             <div className="kf-hud-hp-track" role="progressbar" aria-valuenow={Math.round(hpPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Health">
-              <div ref={hudDomRefs?.hpFillRef} className="kf-hud-hp-fill" data-low={hpPct < 30} style={{ width: `${hpPct}%` }} />
+              <div ref={hudDomRefs?.hpFillRef} className="kf-hud-hp-fill" data-low={hpPct < 30} style={{ width: '100%', transformOrigin: 'left center', transform: `scaleX(${(hpPct / 100).toFixed(3)})` }} />
             </div>
             <span ref={hudDomRefs?.hpValRef} className="kf-hud-hp-val tabular" data-low={hpPct < 30}>{Math.round(hpPct)}%</span>
             {shieldMax > 0 && (
@@ -147,7 +144,7 @@ export function GameplayView({
                 </span>
               )}
               {liveRunPulse > 0 && (
-                <span key={reduceMotion ? 0 : pulsePopKey} className="kf-hud-pulse tabular" data-pop={!reduceMotion && pulsePopKey > 0} data-testid="hud-live-pulse">
+                <span ref={hudDomRefs?.pulseRef} key={reduceMotion ? 0 : pulsePopKey} className="kf-hud-pulse tabular" data-pop={!reduceMotion && pulsePopKey > 0} data-testid="hud-live-pulse">
                   +{pulseStr} Pulse
                 </span>
               )}

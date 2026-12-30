@@ -1,5 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { clamp, FONT_DISPLAY, FONT_MONO, hexToNumber, KF_CYAN, KF_INK, KF_SURFACE, KF_VERMILION } from './colorUtils';
+import { BitmapText, Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { ensureKeyfallBitmapFonts, KF_FONT_HUD_MONO } from './bitmapFonts';
+import { clamp, FONT_DISPLAY, hexToNumber, KF_CYAN, KF_INK, KF_SURFACE, KF_VERMILION } from './colorUtils';
 
 const KEYCAP_SIZE = 46;
 const KEYCAP_GAP = 6;
@@ -11,13 +12,15 @@ export class KeyOverlay {
   private readonly bgGfx = new Graphics();
   private readonly boxes: Graphics[] = [];
   private readonly labels: Text[] = [];
-  private readonly counts: Text[] = [];
-  private readonly kpsValue: Text;
-  private readonly kpsUnit: Text;
+  private readonly counts: BitmapText[] = [];
+  private readonly kpsValue: BitmapText;
+  private readonly kpsUnit: BitmapText;
   private readonly sparkGfx = new Graphics();
 
   private readonly sparkHistory = new Float32Array(SPARK_SLOTS);
   private readonly prevPressed = [false, false, false, false];
+  private readonly lastCounts = [-1, -1, -1, -1];
+  private lastKpsStr = '';
   private boxesDirty = true;
   private sparkDirty = true;
   private sparkAccum = 0;
@@ -25,26 +28,25 @@ export class KeyOverlay {
   private startY = 0;
 
   constructor(keyLabels: readonly [string, string, string, string]) {
+    ensureKeyfallBitmapFonts();
     this.container.addChild(this.bgGfx);
+    const labelStyleBase = {
+      fontFamily: FONT_DISPLAY,
+      fontSize: 15,
+      fontWeight: '700' as const,
+      fill: '#F4F2ED',
+    };
     for (let i = 0; i < 4; i++) {
       const box = new Graphics();
       const lbl = new Text({
         text: keyLabels[i],
-        style: new TextStyle({
-          fontFamily: FONT_DISPLAY,
-          fontSize: 15,
-          fontWeight: '700',
-          fill: '#F4F2ED',
-        }),
+        style: new TextStyle(labelStyleBase),
       });
-      const cnt = new Text({
+      const cnt = new BitmapText({
         text: '0',
-        style: new TextStyle({
-          fontFamily: FONT_MONO,
-          fontSize: 10,
-          fill: '#9A9893',
-        }),
+        style: { fontFamily: KF_FONT_HUD_MONO, fontSize: 10 },
       });
+      cnt.tint = 0x9a9893;
       lbl.anchor.set(0.5);
       cnt.anchor.set(0.5);
       this.boxes.push(box);
@@ -53,33 +55,27 @@ export class KeyOverlay {
       this.container.addChild(box, lbl, cnt);
     }
 
-    this.kpsValue = new Text({
+    this.kpsValue = new BitmapText({
       text: '0.0',
-      style: new TextStyle({
-        fontFamily: FONT_MONO,
-        fontSize: 13.5,
-        fontWeight: '600',
-        fill: '#F4F2ED',
-      }),
+      style: { fontFamily: KF_FONT_HUD_MONO, fontSize: 13.5 },
     });
+    this.kpsValue.tint = KF_INK;
     this.kpsValue.anchor.set(0.5, 0);
 
-    this.kpsUnit = new Text({
+    this.kpsUnit = new BitmapText({
       text: 'KPS',
-      style: new TextStyle({
-        fontFamily: FONT_MONO,
-        fontSize: 9,
-        letterSpacing: 1.8,
-        fill: '#9A9893',
-      }),
+      style: { fontFamily: KF_FONT_HUD_MONO, fontSize: 9, letterSpacing: 1.8 },
     });
+    this.kpsUnit.tint = 0x9a9893;
     this.kpsUnit.anchor.set(0.5, 0);
 
     this.container.addChild(this.kpsValue, this.kpsUnit, this.sparkGfx);
   }
 
   setLabels(keyLabels: readonly [string, string, string, string]): void {
-    for (let i = 0; i < 4; i++) this.labels[i].text = keyLabels[i];
+    for (let i = 0; i < 4; i++) {
+      if (this.labels[i].text !== keyLabels[i]) this.labels[i].text = keyLabels[i];
+    }
   }
 
   layout(x: number, centerY: number): void {
@@ -128,7 +124,7 @@ export class KeyOverlay {
           box.roundRect(this.x, oy + 1, KEYCAP_SIZE, KEYCAP_SIZE - 1, KEYCAP_RADIUS)
             .fill({ color: laneCol, alpha: 0.95 }).stroke({ width: 1.5, color: KF_INK, alpha: 0.96 });
           this.labels[i].style.fill = '#050507';
-          this.counts[i].style.fill = '#07070A';
+          this.counts[i].tint = 0x07070a;
         } else {
           box.roundRect(this.x, oy, KEYCAP_SIZE, KEYCAP_SIZE, KEYCAP_RADIUS)
             .fill({ color: KF_SURFACE, alpha: 0.94 }).stroke({ width: 1, color: borderColor || 0x2a2a32, alpha: 0.85 });
@@ -137,13 +133,21 @@ export class KeyOverlay {
           box.moveTo(this.x + 5, oy + KEYCAP_SIZE - 2).lineTo(this.x + KEYCAP_SIZE - 5, oy + KEYCAP_SIZE - 2)
             .stroke({ width: 1.5, color: 0x050507, alpha: 0.65 });
           this.labels[i].style.fill = '#F4F2ED';
-          this.counts[i].style.fill = '#9A9893';
+          this.counts[i].tint = 0x9a9893;
         }
       }
-      this.counts[i].text = String(pressCounts[i]);
+      if (pressCounts[i] !== this.lastCounts[i]) {
+        this.lastCounts[i] = pressCounts[i];
+        this.counts[i].text = String(pressCounts[i]);
+      }
     }
     this.boxesDirty = false;
-    this.kpsValue.text = kps.toFixed(1);
+
+    const kpsStr = kps.toFixed(1);
+    if (kpsStr !== this.lastKpsStr) {
+      this.lastKpsStr = kpsStr;
+      this.kpsValue.text = kpsStr;
+    }
 
     this.sparkAccum += dtSeconds;
     if (this.sparkAccum >= 0.09) {

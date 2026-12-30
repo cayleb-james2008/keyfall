@@ -98,6 +98,7 @@ export function SoundfieldStage({
     let virtualClockMs = anchorMs;
     let lastEngineMs = audioEngine.getPreviewTimeMs();
     let lastNow = performance.now();
+    let lastDrawNow = lastNow;
     const startNow = lastNow;
     let rafId = 0;
     let disposed = false;
@@ -120,7 +121,7 @@ export function SoundfieldStage({
       const rect = canvas.getBoundingClientRect();
       cssW = Math.max(320, Math.round(rect.width || window.innerWidth || 1280));
       cssH = Math.max(240, Math.round(rect.height || window.innerHeight || 720));
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = 1;
       const targetW = Math.round(cssW * dpr);
       const targetH = Math.round(cssH * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -232,7 +233,10 @@ export function SoundfieldStage({
     const tick = (now: number) => {
       if (disposed) return;
       const reduced = reduceMotionRef.current || Boolean(mediaQuery?.matches);
-      drawOneFrame(now);
+      if (!document.hidden && (reduced || now - lastDrawNow >= 15.5)) {
+        lastDrawNow = now;
+        drawOneFrame(now);
+      }
       rafId = reduced ? 0 : window.requestAnimationFrame(tick);
     };
 
@@ -251,6 +255,7 @@ export function SoundfieldStage({
         drawOneFrame(performance.now());
       } else if (!reduced && !rafId) {
         lastNow = performance.now();
+        lastDrawNow = lastNow;
         rafId = window.requestAnimationFrame(tick);
       }
     };

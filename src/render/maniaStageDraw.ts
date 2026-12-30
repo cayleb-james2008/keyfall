@@ -1,4 +1,5 @@
 import type { Graphics, Sprite } from 'pixi.js';
+import type { ManiaNoteState } from '../core/maniaWindows';
 import type { ManiaNote, SongVisualSpec, TimingPoint } from '../types/beatmap';
 import type { GameSnapshot, JudgmentType } from '../types/replay';
 import type { SkinConfig, StageLayoutStyle } from '../types/skin';
@@ -27,6 +28,7 @@ export interface ManiaRenderOptions {
 
 export interface ManiaRenderFrame {
   notes: readonly ManiaNote[];
+  noteStates?: readonly ManiaNoteState[];
   startIdx?: number;
   activeNoteIds?: ReadonlySet<number>;
   heldNoteIds?: ReadonlySet<number>;
@@ -47,6 +49,7 @@ export interface ManiaRenderFrame {
 
 export interface ManiaNoteDrawCtx {
   notes: readonly ManiaNote[];
+  noteStates?: readonly ManiaNoteState[];
   startIdx?: number;
   activeNoteIds?: ReadonlySet<number>;
   heldNoteIds?: ReadonlySet<number>;
@@ -109,8 +112,10 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
   let consecutiveBeyond = 0;
 
   for (let i = start; i < notes.length; i++) {
-    const note = notes[i];
-    if (ctx.activeNoteIds && !ctx.activeNoteIds.has(note.id)) continue;
+    const ns = ctx.noteStates?.[i];
+    if (ns && ns.state !== 'pending' && ns.state !== 'holding') continue;
+    const note = ns ? ns.note : notes[i];
+    if (!ns && ctx.activeNoteIds && !ctx.activeNoteIds.has(note.id)) continue;
     const headDelta = (scrollPosFn(note.timeMs) - nowPos) * pxPerMs;
     if (headDelta > farLimitPx) {
       // Notes are sorted by timeMs; tolerate brief SV slowdowns then break O(visible).
@@ -126,7 +131,7 @@ export function layoutManiaNotes(ctx: ManiaNoteDrawCtx): void {
     const headY = receptorY + dir * headDelta;
     const tailY = receptorY + dir * tailDelta;
     const hiddenAlpha = ctx.hidden ? clamp(1 - Math.max(0, 120 - headDelta) / 90, 0, 1) : 1;
-    const isHeld = ctx.heldNoteIds?.has(note.id) ?? false;
+    const isHeld = ns ? ns.state === 'holding' : (ctx.heldNoteIds?.has(note.id) ?? false);
     const isGold = ctx.goldNoteIds?.has(note.id) ?? false;
     const isLn = note.endTimeMs !== null && note.endTimeMs > note.timeMs;
 

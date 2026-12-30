@@ -1,92 +1,104 @@
-import { Container, Text, TextStyle } from 'pixi.js';
+import { BitmapText, Container, Sprite, Texture } from 'pixi.js';
 import type { GameSnapshot, JudgmentType } from '../types/replay';
+import { ensureKeyfallBitmapFonts, KF_FONT_COMBO, KF_FONT_HUD_MONO } from './bitmapFonts';
 import {
   clamp,
   easeOutCubic,
   FONT_DISPLAY,
-  FONT_MONO,
+  hexToNumber,
   JUDGMENT_COLORS,
   JUDGMENT_LABELS,
   KF_CYAN,
   KF_OK,
   KF_VERMILION,
 } from './colorUtils';
+import { makeCanvas } from './proceduralPainters';
 
 const COMBO_MILESTONES = new Set([50, 100, 200, 300, 500, 1000]);
+const JUDGMENTS: readonly JudgmentType[] = ['MAX', '300', '200', '100', '50', 'MISS'];
+
+function bakeJudgmentTexture(text: string, colorNum: number): Texture {
+  const scale = 2;
+  const w = 260;
+  const h = 44;
+  const [c, ctx] = makeCanvas(w * scale, h * scale);
+  ctx.scale(scale, scale);
+  ctx.font = `700 23px ${FONT_DISPLAY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = '#050507';
+  const spaced = text.split('').join('\u200A');
+  ctx.strokeText(spaced, w / 2, h / 2);
+  ctx.fillStyle = `#${colorNum.toString(16).padStart(6, '0')}`;
+  ctx.fillText(spaced, w / 2, h / 2);
+  return Texture.from(c);
+}
 
 export class ManiaHud {
   public readonly container = new Container();
-  private readonly comboText: Text;
-  private readonly comboCaption: Text;
-  private readonly judgeText: Text;
-  private readonly timingChip: Text;
-  private baseComboColor: string;
+  private readonly comboText: BitmapText;
+  private readonly comboCaption: BitmapText;
+  private readonly judgeSprite: Sprite;
+  private readonly timingChip: BitmapText;
+  private readonly judgeTextures: Record<JudgmentType, Texture>;
+  private baseComboTint: number;
   private lastJudgeStamp = -1;
   private lastJudgment: JudgmentType | null = null;
   private lastCombo = 0;
+  private lastRenderedCombo = -1;
   private lastMilestone = 0;
+  private lastMilestoneShown = false;
+  private lastTimingStr = '';
   private judgePopTimer = 0;
   private comboPopTimer = 0;
   private milestoneTimer = 0;
   private reduceMotion = false;
 
   constructor(comboColor: string) {
-    this.baseComboColor = comboColor;
-    this.comboText = new Text({
-      text: '',
-      style: new TextStyle({
-        fontFamily: FONT_DISPLAY,
-        fontSize: 64,
-        fontWeight: '700',
-        fill: comboColor,
-        stroke: { color: '#050507', width: 4, join: 'round' },
-      }),
+    ensureKeyfallBitmapFonts();
+    this.baseComboTint = hexToNumber(comboColor, KF_CYAN);
+
+    this.judgeTextures = {} as Record<JudgmentType, Texture>;
+    for (const j of JUDGMENTS) {
+      this.judgeTextures[j] = bakeJudgmentTexture(JUDGMENT_LABELS[j], JUDGMENT_COLORS[j]);
+    }
+
+    this.comboText = new BitmapText({
+      text: '0',
+      style: { fontFamily: KF_FONT_COMBO, fontSize: 64 },
     });
     this.comboText.anchor.set(0.5);
+    this.comboText.tint = this.baseComboTint;
+    this.comboText.visible = false;
 
-    this.comboCaption = new Text({
+    this.comboCaption = new BitmapText({
       text: 'COMBO',
-      style: new TextStyle({
-        fontFamily: FONT_MONO,
-        fontSize: 10,
-        letterSpacing: 3.2,
-        fill: '#9A9893',
-      }),
+      style: { fontFamily: KF_FONT_HUD_MONO, fontSize: 10, letterSpacing: 3.2 },
     });
     this.comboCaption.anchor.set(0.5);
+    this.comboCaption.tint = 0x9a9893;
     this.comboCaption.visible = false;
 
-    this.judgeText = new Text({
-      text: '',
-      style: new TextStyle({
-        fontFamily: FONT_DISPLAY,
-        fontSize: 23,
-        fontWeight: '700',
-        letterSpacing: 3.2,
-        fill: '#38BDF8',
-        stroke: { color: '#050507', width: 3.5, join: 'round' },
-      }),
-    });
-    this.judgeText.anchor.set(0.5);
+    this.judgeSprite = new Sprite(this.judgeTextures.MAX);
+    this.judgeSprite.anchor.set(0.5);
+    this.judgeSprite.scale.set(0.5);
+    this.judgeSprite.visible = false;
 
-    this.timingChip = new Text({
+    this.timingChip = new BitmapText({
       text: '',
-      style: new TextStyle({
-        fontFamily: FONT_MONO,
-        fontSize: 11.5,
-        letterSpacing: 0.8,
-        fill: '#F4F2ED',
-        stroke: { color: '#050507', width: 2.5, join: 'round' },
-      }),
+      style: { fontFamily: KF_FONT_HUD_MONO, fontSize: 11.5, letterSpacing: 0.8 },
     });
     this.timingChip.anchor.set(0.5);
+    this.timingChip.visible = false;
 
-    this.container.addChild(this.comboText, this.comboCaption, this.judgeText, this.timingChip);
+    this.container.addChild(this.comboText, this.comboCaption, this.judgeSprite, this.timingChip);
   }
 
   setComboColor(color: string): void {
-    this.baseComboColor = color;
-    if (this.milestoneTimer <= 0) this.comboText.style.fill = color;
+    this.baseComboTint = hexToNumber(color, KF_CYAN);
+    if (this.milestoneTimer <= 0) this.comboText.tint = this.baseComboTint;
   }
 
   setReduceMotion(value: boolean): void {
@@ -99,7 +111,7 @@ export class ManiaHud {
     const judgeY = Math.round(upscroll ? height * 0.43 : height * 0.5);
     this.comboText.position.set(cx, comboY);
     this.comboCaption.position.set(cx, comboY + 36);
-    this.judgeText.position.set(cx, judgeY);
+    this.judgeSprite.position.set(cx, judgeY);
     this.timingChip.position.set(cx, judgeY + 23);
   }
 
@@ -108,15 +120,19 @@ export class ManiaHud {
       this.lastJudgeStamp = snapshot.lastJudgmentTimeMs;
       this.lastJudgment = snapshot.lastJudgment;
       this.judgePopTimer = 0.42;
-      this.judgeText.text = JUDGMENT_LABELS[snapshot.lastJudgment];
-      this.judgeText.style.fill = JUDGMENT_COLORS[snapshot.lastJudgment];
+      this.judgeSprite.texture = this.judgeTextures[snapshot.lastJudgment];
       if (snapshot.lastErrorMs !== null && snapshot.lastJudgment !== 'MISS') {
         const rounded = Math.round(snapshot.lastErrorMs);
         const sign = rounded > 0 ? '+' : '';
         const tag = rounded < -2 ? 'EARLY' : rounded > 2 ? 'LATE' : 'EXACT';
-        this.timingChip.text = `${sign}${rounded}ms ${tag}`;
-        this.timingChip.style.fill = rounded < -2 ? KF_CYAN : rounded > 2 ? KF_VERMILION : KF_OK;
-      } else {
+        const nextTiming = `${sign}${rounded}ms ${tag}`;
+        if (nextTiming !== this.lastTimingStr) {
+          this.lastTimingStr = nextTiming;
+          this.timingChip.text = nextTiming;
+        }
+        this.timingChip.tint = rounded < -2 ? KF_CYAN : rounded > 2 ? KF_VERMILION : KF_OK;
+      } else if (this.lastTimingStr !== '') {
+        this.lastTimingStr = '';
         this.timingChip.text = '';
       }
     }
@@ -142,23 +158,31 @@ export class ManiaHud {
     this.milestoneTimer = Math.max(0, this.milestoneTimer - dtSeconds);
 
     const hasJudge = this.judgePopTimer > 0;
-    this.judgeText.visible = hasJudge;
-    this.timingChip.visible = hasJudge && this.timingChip.text.length > 0;
-    this.judgeText.alpha = clamp(this.judgePopTimer / 0.18, 0, 1);
+    this.judgeSprite.visible = hasJudge;
+    this.timingChip.visible = hasJudge && this.lastTimingStr.length > 0;
+    const judgeAlpha = clamp(this.judgePopTimer / 0.18, 0, 1);
+    this.judgeSprite.alpha = judgeAlpha;
     const judgeT = 1 - this.judgePopTimer / 0.42;
     const judgeBoost = this.lastJudgment === 'MAX' ? 0.12 : 0.08;
-    this.judgeText.scale.set(this.reduceMotion ? 1 : 0.94 + easeOutCubic(Math.min(1, judgeT * 3)) * judgeBoost);
-    this.timingChip.alpha = this.judgeText.alpha * 0.94;
+    const judgeScale = this.reduceMotion ? 1 : 0.94 + easeOutCubic(Math.min(1, judgeT * 3)) * judgeBoost;
+    this.judgeSprite.scale.set(0.5 * judgeScale);
+    this.timingChip.alpha = judgeAlpha * 0.94;
 
     const showCombo = snapshot.combo > 0;
     this.comboText.visible = showCombo;
     this.comboCaption.visible = showCombo;
     if (showCombo) {
-      this.comboText.text = String(snapshot.combo);
+      if (snapshot.combo !== this.lastRenderedCombo) {
+        this.lastRenderedCombo = snapshot.combo;
+        this.comboText.text = String(snapshot.combo);
+      }
       const isMilestoning = this.milestoneTimer > 0;
-      this.comboText.style.fill = isMilestoning ? KF_CYAN : this.baseComboColor;
-      this.comboCaption.text = isMilestoning ? 'MILESTONE' : 'COMBO';
-      this.comboCaption.style.fill = isMilestoning ? '#38BDF8' : '#9A9893';
+      this.comboText.tint = isMilestoning ? KF_CYAN : this.baseComboTint;
+      if (isMilestoning !== this.lastMilestoneShown) {
+        this.lastMilestoneShown = isMilestoning;
+        this.comboCaption.text = isMilestoning ? 'MILESTONE' : 'COMBO';
+        this.comboCaption.tint = isMilestoning ? KF_CYAN : 0x9a9893;
+      }
       const popAmp = isMilestoning ? 0.22 : 0.11;
       const popSpan = isMilestoning ? 0.28 : 0.14;
       const pop = this.reduceMotion ? 1 : 1 + (this.comboPopTimer / popSpan) * popAmp;
@@ -167,6 +191,7 @@ export class ManiaHud {
   }
 
   destroy(): void {
+    for (const j of JUDGMENTS) this.judgeTextures[j].destroy(true);
     this.container.destroy({ children: true });
   }
 }

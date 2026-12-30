@@ -1,10 +1,12 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { JudgmentType } from '../types/replay';
 import type { NoteShape } from '../types/skin';
 import { clamp, easeOutCubic, KF_CYAN, KF_INK, KF_VERMILION } from './colorUtils';
+import { makeCanvas } from './proceduralPainters';
 
 const COMBO_MILESTONES = new Set([50, 100, 200, 300, 500, 1000]);
 const MILESTONE_DURATION = 0.52;
+const TEX_SIZE = 96;
 
 export interface ManiaFeedbackFrame {
   stageX: number;
@@ -20,18 +22,62 @@ export interface ManiaFeedbackFrame {
   shape?: NoteShape;
 }
 
+function bakeShapeTex(shape: 'diamond' | 'orb', fillAlpha: number, strokeWidth: number): Texture {
+  const [c, ctx] = makeCanvas(TEX_SIZE, TEX_SIZE);
+  const half = TEX_SIZE / 2;
+  const r = half - 6;
+  ctx.beginPath();
+  if (shape === 'diamond') {
+    ctx.moveTo(half, half - r);
+    ctx.lineTo(half + r, half);
+    ctx.lineTo(half, half + r);
+    ctx.lineTo(half - r, half);
+    ctx.closePath();
+  } else {
+    ctx.arc(half, half, r, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = `rgba(255,255,255,${fillAlpha})`;
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = strokeWidth;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  return Texture.from(c);
+}
+
+function bakeCoreTex(): Texture {
+  const [c, ctx] = makeCanvas(48, 48);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(24, 24, 20, 0, Math.PI * 2);
+  ctx.fill();
+  return Texture.from(c);
+}
+
 /**
  * Zero-GC visual juice layer for 4K Mania:
- * - Receptor hit flash & pop envelope per lane
- * - Subtle crimson lane-edge flash on MISS
+ * - Receptor hit flash & pop envelope per lane (pre-baked Sprites, zero Graphics.clear())
+ * - Subtle crimson lane-edge flash on MISS (Texture.WHITE Sprites)
  * - Pulsing energy cap right on the strike line for actively held LNs
  * - Expanding combo milestone pulse ring at 50/100/200/300/500/1000
  */
 export class ManiaFeedback {
   public readonly container = new Container();
-  private readonly flashGfx = new Graphics();
-  private readonly holdGfx = new Graphics();
+  private readonly spriteLayer = new Container();
   private readonly milestoneGfx = new Graphics();
+
+  private readonly diamondFlashTex: Texture;
+  private readonly orbFlashTex: Texture;
+  private readonly diamondHoldTex: Texture;
+  private readonly orbHoldTex: Texture;
+  private readonly holdCoreTex: Texture;
+
+  private readonly flashSprites: Sprite[] = [];
+  private readonly holdSprites: Sprite[] = [];
+  private readonly holdCoreSprites: Sprite[] = [];
+  private readonly missLeftSprites: Sprite[] = [];
+  private readonly missRightSprites: Sprite[] = [];
+  private readonly missBandSprites: Sprite[] = [];
 
   private readonly receptorPop = new Float32Array(4);
   private readonly receptorFlash = new Float32Array(4);
@@ -42,13 +88,42 @@ export class ManiaFeedback {
   private milestoneColor = KF_CYAN;
   private lastMilestone = 0;
   private reduceMotion = false;
-  private flashDirty = false;
-  private holdDirty = false;
   private milestoneDirty = false;
 
   constructor() {
     this.container.eventMode = 'none';
-    this.container.addChild(this.flashGfx, this.holdGfx, this.milestoneGfx);
+    this.diamondFlashTex = bakeShapeTex('diamond', 0.28, 3.2);
+    this.orbFlashTex = bakeShapeTex('orb', 0.26, 3.2);
+    this.diamondHoldTex = bakeShapeTex('diamond', 0.34, 3.8);
+    this.orbHoldTex = bakeShapeTex('orb', 0.34, 3.8);
+    this.holdCoreTex = bakeCoreTex();
+
+    for (let i = 0; i < 4; i++) {
+      const ml = new Sprite(Texture.WHITE);
+      const mr = new Sprite(Texture.WHITE);
+      const mb = new Sprite(Texture.WHITE);
+      ml.tint = KF_VERMILION; mr.tint = KF_VERMILION; mb.tint = KF_VERMILION;
+      ml.visible = false; mr.visible = false; mb.visible = false;
+
+      const fs = new Sprite(this.orbFlashTex);
+      fs.anchor.set(0.5); fs.visible = false;
+
+      const hs = new Sprite(this.orbHoldTex);
+      hs.anchor.set(0.5); hs.visible = false;
+
+      const hc = new Sprite(this.holdCoreTex);
+      hc.anchor.set(0.5); hc.tint = KF_INK; hc.visible = false;
+
+      this.missLeftSprites.push(ml);
+      this.missRightSprites.push(mr);
+      this.missBandSprites.push(mb);
+      this.flashSprites.push(fs);
+      this.holdSprites.push(hs);
+      this.holdCoreSprites.push(hc);
+      this.spriteLayer.addChild(ml, mr, mb, fs, hs, hc);
+    }
+
+    this.container.addChild(this.spriteLayer, this.milestoneGfx);
   }
 
   setReduceMotion(value: boolean): void {
@@ -105,61 +180,62 @@ export class ManiaFeedback {
     const dt = clamp(f.dtSeconds, 0, 0.05);
     const { stageX, laneW, height, receptorY, recH, comboY, heldLanes, laneColors, songTimeMs, shape } = f;
     const isDiamond = shape === 'diamond';
-    let anyFlash = false, anyHold = false;
+    const flashTex = isDiamond ? this.diamondFlashTex : this.orbFlashTex;
+    const holdTex = isDiamond ? this.diamondHoldTex : this.orbHoldTex;
+    const pulseWave = this.reduceMotion ? 0.9 : 0.82 + Math.sin(songTimeMs * 0.032) * 0.18;
+
     for (let i = 0; i < 4; i++) {
       this.receptorPop[i] = Math.max(0, this.receptorPop[i] - dt * 8.2);
       this.receptorFlash[i] = Math.max(0, this.receptorFlash[i] - dt * 6.4);
       this.missFlash[i] = Math.max(0, this.missFlash[i] - dt * 4.6);
-      if (this.missFlash[i] > 0.01 || this.receptorFlash[i] > 0.01) anyFlash = true;
-      if (heldLanes[i]) anyHold = true;
-    }
 
-    if (anyFlash || this.flashDirty) {
-      this.flashGfx.clear();
-      this.flashDirty = anyFlash;
-      if (anyFlash) {
-        for (let i = 0; i < 4; i++) {
-          const lx = stageX + i * laneW, cx = lx + laneW / 2;
-          if (this.missFlash[i] > 0.01) {
-            const m = this.missFlash[i], edgeA = m * (this.reduceMotion ? 0.18 : 0.34);
-            this.flashGfx.rect(lx + 1, 0, 2.5, height).fill({ color: KF_VERMILION, alpha: edgeA });
-            this.flashGfx.rect(lx + laneW - 3.5, 0, 2.5, height).fill({ color: KF_VERMILION, alpha: edgeA });
-            this.flashGfx.rect(lx + 2, receptorY - recH * 0.85, laneW - 4, recH * 1.7).fill({ color: KF_VERMILION, alpha: m * 0.14 });
-          }
-          if (this.receptorFlash[i] > 0.01) {
-            const rf = this.receptorFlash[i], col = this.receptorColor[i] || laneColors[i];
-            const rad = laneW * (0.28 + (1 - rf) * 0.08);
-            if (isDiamond) {
-              this.flashGfx.poly([cx, receptorY - rad, cx + rad, receptorY, cx, receptorY + rad, cx - rad, receptorY])
-                .fill({ color: col, alpha: rf * 0.24 }).stroke({ width: 1.8, color: KF_INK, alpha: rf * 0.78 });
-            } else {
-              this.flashGfx.circle(cx, receptorY, rad)
-                .fill({ color: col, alpha: rf * 0.22 }).stroke({ width: 1.8, color: KF_INK, alpha: rf * 0.78 });
-            }
-          }
-        }
+      const lx = stageX + i * laneW, cx = lx + laneW * 0.5;
+      const m = this.missFlash[i];
+      if (m > 0.01) {
+        const edgeA = m * (this.reduceMotion ? 0.18 : 0.34);
+        const ml = this.missLeftSprites[i];
+        ml.position.set(lx + 1, 0); ml.width = 2.5; ml.height = height; ml.alpha = edgeA; ml.visible = true;
+        const mr = this.missRightSprites[i];
+        mr.position.set(lx + laneW - 3.5, 0); mr.width = 2.5; mr.height = height; mr.alpha = edgeA; mr.visible = true;
+        const mb = this.missBandSprites[i];
+        mb.position.set(lx + 2, receptorY - recH * 0.85); mb.width = laneW - 4; mb.height = recH * 1.7; mb.alpha = m * 0.14; mb.visible = true;
+      } else {
+        this.missLeftSprites[i].visible = false;
+        this.missRightSprites[i].visible = false;
+        this.missBandSprites[i].visible = false;
       }
-    }
 
-    if (anyHold || this.holdDirty) {
-      this.holdGfx.clear();
-      this.holdDirty = anyHold;
-      if (anyHold) {
-        const pulseWave = this.reduceMotion ? 0.9 : 0.82 + Math.sin(songTimeMs * 0.032) * 0.18;
-        for (let i = 0; i < 4; i++) {
-          if (!heldLanes[i]) continue;
-          const cx = stageX + i * laneW + laneW / 2, col = laneColors[i];
-          const r = laneW * (0.3 + pulseWave * 0.04);
-          if (isDiamond) {
-            this.holdGfx.poly([cx, receptorY - r, cx + r, receptorY, cx, receptorY + r, cx - r, receptorY])
-              .fill({ color: col, alpha: 0.26 + pulseWave * 0.16 }).stroke({ width: 2, color: col, alpha: 0.88 });
-          } else {
-            this.holdGfx.circle(cx, receptorY, r)
-              .fill({ color: col, alpha: 0.26 + pulseWave * 0.16 }).stroke({ width: 2, color: col, alpha: 0.88 });
-          }
-          const coreR = laneW * 0.14;
-          this.holdGfx.circle(cx, receptorY, coreR).fill({ color: KF_INK, alpha: 0.76 + pulseWave * 0.2 });
-        }
+      const rf = this.receptorFlash[i];
+      const fs = this.flashSprites[i];
+      if (rf > 0.01) {
+        const rad = laneW * (0.28 + (1 - rf) * 0.08);
+        fs.texture = flashTex;
+        fs.tint = this.receptorColor[i] || laneColors[i];
+        fs.position.set(cx, receptorY);
+        fs.scale.set((rad * 2) / (TEX_SIZE - 12));
+        fs.alpha = rf * 0.86;
+        fs.visible = true;
+      } else {
+        fs.visible = false;
+      }
+
+      const hs = this.holdSprites[i];
+      const hc = this.holdCoreSprites[i];
+      if (heldLanes[i]) {
+        const r = laneW * (0.3 + pulseWave * 0.04);
+        hs.texture = holdTex;
+        hs.tint = laneColors[i];
+        hs.position.set(cx, receptorY);
+        hs.scale.set((r * 2) / (TEX_SIZE - 12));
+        hs.alpha = 0.72 + pulseWave * 0.24;
+        hs.visible = true;
+        hc.position.set(cx, receptorY);
+        hc.scale.set((laneW * 0.28) / 40);
+        hc.alpha = 0.76 + pulseWave * 0.2;
+        hc.visible = true;
+      } else {
+        hs.visible = false;
+        hc.visible = false;
       }
     }
 
@@ -178,6 +254,11 @@ export class ManiaFeedback {
   }
 
   destroy(): void {
+    this.diamondFlashTex.destroy(true);
+    this.orbFlashTex.destroy(true);
+    this.diamondHoldTex.destroy(true);
+    this.orbHoldTex.destroy(true);
+    this.holdCoreTex.destroy(true);
     this.container.destroy({ children: true });
   }
 }

@@ -12,6 +12,7 @@ export interface AudioSpectrum {
 const SPECTRUM_FFT_SIZE = 256;
 const SPECTRUM_BIN_COUNT = SPECTRUM_FFT_SIZE / 2;
 const PREVIEW_LOOP_SPAN_SEC = 24;
+const MAX_CACHE_BUFFERS = 6;
 
 /**
  * Web Audio playback engine with hardware-clock access, playback rate control,
@@ -26,7 +27,8 @@ export class AudioEngine {
     bass: 0, mid: 0, high: 0, bins: this.spectrumBins, playing: false, timeSec: 0,
   };
   private spectrumZeroed = true;
-  private buffer: AudioBuffer | null = null; private currentUrl: string | null = null;
+  private readonly bufferCache = new Map<string, AudioBuffer>();
+  private buffer: AudioBuffer | null = null;
   private source: AudioBufferSourceNode | null = null;
   private playing = false; private isPreview = false; private rate = 1.0;
   private startCtxTime = 0; private startOffsetSec = 0; private pausedOffsetSec = 0;
@@ -97,9 +99,13 @@ export class AudioEngine {
   }
 
   async loadUrl(url: string): Promise<AudioBuffer | null> {
-    if (this.currentUrl === url && this.buffer) return this.buffer;
-    const reqId = ++this.loadRequestId;
-    const ctx = this.ensureContext();
+    const cached = this.bufferCache.get(url);
+    if (cached) {
+      this.bufferCache.delete(url); this.bufferCache.set(url, cached);
+      this.buffer = cached;
+      return cached;
+    }
+    const reqId = ++this.loadRequestId; const ctx = this.ensureContext();
     try {
       const res = await fetch(url);
       if (!res.ok || reqId !== this.loadRequestId) return null;
@@ -107,12 +113,14 @@ export class AudioEngine {
       if (reqId !== this.loadRequestId) return null;
       const decoded = await ctx.decodeAudioData(ab);
       if (reqId !== this.loadRequestId) return null;
-      this.currentUrl = url;
+      this.bufferCache.set(url, decoded);
+      while (this.bufferCache.size > MAX_CACHE_BUFFERS) {
+        const oldest = this.bufferCache.keys().next().value;
+        if (oldest !== undefined) this.bufferCache.delete(oldest);
+      }
       this.buffer = decoded;
       return decoded;
-    } catch {
-      return null;
-    }
+    } catch { return null; }
   }
 
   getDurationMs(): number {
@@ -272,16 +280,10 @@ export class AudioEngine {
     }
     this.analyser.getByteFrequencyData(bins);
     this.spectrumZeroed = false;
-    const bass =
-      (bins[0] * 1.15 + bins[1] * 1.25 + bins[2] * 1.1 + bins[3] * 0.85 + bins[4] * 0.65) / (5 * 255);
-    let midSum = 0;
-    for (let i = 5; i <= 24; i++) midSum += bins[i];
-    let highSum = 0;
-    for (let i = 25; i <= 64; i++) highSum += bins[i];
-    out.bass = bass > 1 ? 1 : bass;
-    out.mid = midSum / (20 * 255);
-    out.high = highSum / (40 * 255);
-    out.playing = true;
+    const bass = (bins[0] * 1.15 + bins[1] * 1.25 + bins[2] * 1.1 + bins[3] * 0.85 + bins[4] * 0.65) / (5 * 255);
+    let midSum = 0; for (let i = 5; i <= 24; i++) midSum += bins[i];
+    let highSum = 0; for (let i = 25; i <= 64; i++) highSum += bins[i];
+    out.bass = bass > 1 ? 1 : bass; out.mid = midSum / (20 * 255); out.high = highSum / (40 * 255); out.playing = true;
     return out;
   }
 
