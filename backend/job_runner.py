@@ -1,0 +1,180 @@
+"""Background generation pipeline coordinating ingest, timing, mapping, and QA."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from .audio_ingest import IngestError, ingest_upload, ingest_url, slugify
+from .jobs import get_job, gpu_semaphore
+from .library import save_song_meta, sort_and_relabel_difficulties
+from .map_qa import validate_and_repair
+from .mapper_musical import generate_mania_dsp, generate_std_dsp
+from .mapper_neural import NeuralMapperError, generate_with_mapperatorinator
+from .timing_analyzer import analyze_timing
+
+logger = logging.getLogger(__name__)
+
+TARGET_STARS = {
+    ("mania", "Normal"): 2.8,
+    ("mania", "Hard"): 4.2,
+    ("mania", "Expert"): 5.6,
+    ("standard", "Normal"): 3.2,
+    ("standard", "Hard"): 4.8,
+    ("standard", "Expert"): 6.0,
+}
+
+
+async def run_generation_job(
+    job_id: str,
+    url: str | None,
+    upload_name: str | None,
+    upload_bytes: bytes | None,
+    title: str | None,
+    artist: str | None,
+    modes: list[str],
+    difficulties: list[str],
+    engine_choice: str,
+    style: str,
+) -> None:
+    """Execute a full beatmap generation job with SSE status updates."""
+    job = get_job(job_id)
+    if job is None:
+        return
+    try:
+        job.push(
+            "Ingesting audio",
+            0.08,
+            "Fetching and normalizing audio to Ogg Vorbis...",
+            status="running",
+        )
+        if url:
+            ingested = await asyncio.to_thread(ingest_url, url)
+        elif upload_bytes is not None:
+            ingested = await asyncio.to_thread(
+                ingest_upload, upload_name or "upload.wav", upload_bytes, title, artist
+            )
+        else:
+            raise IngestError("Provide either a song URL or an uploaded audio file.")
+
+        job.push(
+            "Analyzing timing",
+            0.22,
+            f"Detecting BPM, downbeats, and chorus for {ingested.title}...",
+        )
+        timing = await asyncio.to_thread(analyze_timing, ingested.audio_path, False)
+
+        diff_entries: list[dict] = []
+        used_engine = engine_choice
+        total_tasks = max(1, len(modes) * len(difficulties))
+        done_tasks = 0
+
+        async with gpu_semaphore:
+            for mode in modes:
+                for diff_name in difficulties:
+                    pct = 0.30 + 0.62 * (done_tasks / total_tasks)
+                    version = f"{'4K' if mode == 'mania' else 'Std'} {diff_name}"
+                    job.push(
+                        f"Mapping {version}",
+                        pct,
+                        f"Generating {version} with {engine_choice}...",
+                        song_id=ingested.song_id,
+                    )
+                    osu_raw = ""
+                    actual_engine = "musical-dsp"
+                    if engine_choice == "neural":
+                        star = TARGET_STARS.get((mode, diff_name), 3.8)
+                        try:
+                            res = await asyncio.to_thread(
+                                generate_with_mapperatorinator,
+                                ingested.audio_path,
+                                mode,
+                                star,
+                                ingested.title,
+                                ingested.artist,
+                                version,
+                                timing,
+                            )
+                            osu_raw = res.osu_text
+                            actual_engine = res.engine
+                        except NeuralMapperError as exc:
+                            logger.warning("Neural mapper failed (%s), falling back to DSP", exc)
+                            job.push(
+                                f"Fallback {version}",
+                                pct,
+                                "Neural AI unavailable; using Fast Musical DSP fallback.",
+                            )
+                    if not osu_raw:
+                        gen = (
+                            await asyncio.to_thread(
+                                generate_mania_dsp,
+                                ingested.audio_path,
+                                ingested.title,
+                                ingested.artist,
+                                diff_name,
+                                timing,
+                                style,
+                            )
+                            if mode == "mania"
+                            else await asyncio.to_thread(
+                                generate_std_dsp,
+                                ingested.audio_path,
+                                ingested.title,
+                                ingested.artist,
+                                diff_name,
+                                timing,
+                            )
+                        )
+                        osu_raw = gen.osu_text
+                        actual_engine = gen.engine
+
+                    qa = validate_and_repair(osu_raw, auto_repair=True)
+                    if not qa.valid:
+                        raise RuntimeError(
+                            f"Generated map failed QA for {version}: {', '.join(qa.issues)}"
+                        )
+                    diff_id = slugify(f"{mode}-{diff_name}", fallback=f"diff-{done_tasks}")
+                    fname = f"{diff_id}.osu"
+                    (ingested.song_dir / fname).write_text(qa.osu_text, encoding="utf-8")
+                    diff_entries.append({
+                        "id": diff_id,
+                        "name": version,
+                        "mode": mode,
+                        "stars": qa.stars,
+                        "objectCount": qa.object_count,
+                        "lnCount": qa.ln_count,
+                        "file": fname,
+                        "engine": actual_engine,
+                    })
+                    used_engine = actual_engine
+                    done_tasks += 1
+
+        diff_entries = sort_and_relabel_difficulties(ingested.song_dir, diff_entries)
+        meta = {
+            "id": ingested.song_id,
+            "title": ingested.title,
+            "artist": ingested.artist,
+            "bpm": timing.bpm,
+            "offsetMs": timing.offset_ms,
+            "durationMs": ingested.duration_ms,
+            "previewTimeMs": timing.preview_time_ms,
+            "energyCurve": timing.energy_curve,
+            "source": ingested.source,
+            "sourceUrl": ingested.source_url,
+            "engine": used_engine,
+            "audioUrl": f"/api/library/{ingested.song_id}/audio",
+            "coverUrl": f"/api/library/{ingested.song_id}/cover",
+            "difficulties": diff_entries,
+        }
+        save_song_meta(ingested.song_dir, meta)
+        job.push(
+            "Complete",
+            1.0,
+            f"Ready! Generated {len(diff_entries)} verified difficulties.",
+            status="done",
+            song_id=ingested.song_id,
+            engine=used_engine,
+        )
+    except Exception as exc:
+        logger.exception("Generation job %s failed", job_id)
+        job.push("Failed", 1.0, str(exc), status="error", error=str(exc))

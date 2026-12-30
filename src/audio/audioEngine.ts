@@ -1,0 +1,230 @@
+import type { ClockSource } from '../core/timingClock';
+
+/**
+ * Web Audio playback engine with hardware-clock access, playback rate control,
+ * instant seek/pause, and chorus preview looping with smooth 300ms fades.
+ */
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private buffer: AudioBuffer | null = null;
+  private currentUrl: string | null = null;
+  private source: AudioBufferSourceNode | null = null;
+  private playing = false;
+  private isPreview = false;
+  private rate = 1.0;
+  private startCtxTime = 0;
+  private startOffsetSec = 0;
+  private pausedOffsetSec = 0;
+  private masterVol = 0.85;
+  private musicVol = 0.8;
+  private muted = false;
+
+  ensureContext(): AudioContext {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+      this.masterGain = this.ctx.createGain();
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+      this.applyVolumes();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  getClockSource(): ClockSource {
+    return {
+      currentTimeSec: () => (this.ctx ? this.ctx.currentTime : performance.now() / 1000),
+      outputLatencySec: () => {
+        if (!this.ctx) return 0;
+        const ctxAny = this.ctx as AudioContext & { outputLatency?: number; baseLatency?: number };
+        return (ctxAny.outputLatency || 0) + (ctxAny.baseLatency || 0);
+      },
+    };
+  }
+
+  setVolumes(master: number, music: number, muted = false): void {
+    this.masterVol = Math.max(0, Math.min(1, master));
+    this.musicVol = Math.max(0, Math.min(1, music));
+    this.muted = muted;
+    this.applyVolumes();
+  }
+
+  private applyVolumes(): void {
+    if (!this.ctx || !this.masterGain || !this.musicGain) return;
+    const t = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol, t, 0.015);
+    this.musicGain.gain.setTargetAtTime(this.musicVol, t, 0.015);
+  }
+
+  setRate(rate: number): void {
+    const clamped = Math.max(0.5, Math.min(2.0, rate));
+    if (this.playing && this.ctx) {
+      this.startOffsetSec = this.getCurrentTimeSec();
+      this.startCtxTime = this.ctx.currentTime;
+    }
+    this.rate = clamped;
+    if (this.source && this.ctx) {
+      this.source.playbackRate.setValueAtTime(this.rate, this.ctx.currentTime);
+    }
+  }
+
+  async loadUrl(url: string): Promise<AudioBuffer | null> {
+    if (this.currentUrl === url && this.buffer) return this.buffer;
+    const ctx = this.ensureContext();
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const ab = await res.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(ab);
+      this.currentUrl = url;
+      this.buffer = decoded;
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
+
+  getDurationMs(): number {
+    return this.buffer ? this.buffer.duration * 1000 : 0;
+  }
+
+  play(offsetMs = 0, rate = 1.0, fadeInMs = 0): void {
+    if (!this.buffer) return;
+    const ctx = this.ensureContext();
+    this.stopSource();
+
+    this.rate = Math.max(0.5, Math.min(2.0, rate));
+    const offsetSec = Math.max(0, Math.min(this.buffer.duration - 0.01, offsetMs / 1000));
+    const src = ctx.createBufferSource();
+    src.buffer = this.buffer;
+    src.playbackRate.value = this.rate;
+    src.connect(this.musicGain!);
+
+    if (fadeInMs > 0) {
+      const t = ctx.currentTime;
+      this.musicGain!.gain.cancelScheduledValues(t);
+      this.musicGain!.gain.setValueAtTime(0.0001, t);
+      this.musicGain!.gain.linearRampToValueAtTime(this.musicVol, t + fadeInMs / 1000);
+    } else {
+      this.applyVolumes();
+    }
+
+    src.start(0, offsetSec);
+    this.source = src;
+    this.startCtxTime = ctx.currentTime;
+    this.startOffsetSec = offsetSec;
+    this.pausedOffsetSec = offsetSec;
+    this.playing = true;
+    this.isPreview = false;
+
+    src.onended = () => {
+      if (this.source === src) {
+        this.playing = false;
+      }
+    };
+  }
+
+  async playPreview(url: string, previewTimeMs = 0): Promise<void> {
+    const buf = await this.loadUrl(url);
+    if (!buf) return;
+    const ctx = this.ensureContext();
+    this.stopSource();
+
+    const startSec = Math.max(0, Math.min(buf.duration - 5, previewTimeMs / 1000));
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = startSec;
+    src.loopEnd = Math.min(buf.duration, startSec + 24);
+    src.connect(this.musicGain!);
+
+    const t = ctx.currentTime;
+    this.musicGain!.gain.cancelScheduledValues(t);
+    this.musicGain!.gain.setValueAtTime(0.0001, t);
+    this.musicGain!.gain.linearRampToValueAtTime(this.musicVol, t + 0.3);
+
+    src.start(0, startSec);
+    this.source = src;
+    this.startCtxTime = t;
+    this.startOffsetSec = startSec;
+    this.playing = true;
+    this.isPreview = true;
+  }
+
+  stopPreview(fadeOutMs = 300): void {
+    if (!this.isPreview || !this.ctx || !this.musicGain) {
+      this.stop();
+      return;
+    }
+    const t = this.ctx.currentTime;
+    const prevSrc = this.source;
+    this.musicGain.gain.cancelScheduledValues(t);
+    this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, t);
+    this.musicGain.gain.linearRampToValueAtTime(0.0001, t + fadeOutMs / 1000);
+    window.setTimeout(() => {
+      if (prevSrc && prevSrc !== this.source) {
+        try {
+          prevSrc.stop();
+          prevSrc.disconnect();
+        } catch {
+          // already stopped
+        }
+      }
+    }, fadeOutMs + 20);
+    this.source = null;
+    this.playing = false;
+    this.isPreview = false;
+  }
+
+  pause(): void {
+    if (!this.playing) return;
+    this.pausedOffsetSec = this.getCurrentTimeSec();
+    this.stopSource();
+    this.playing = false;
+  }
+
+  resume(): void {
+    if (this.playing || !this.buffer) return;
+    this.play(this.pausedOffsetSec * 1000, this.rate, 15);
+  }
+
+  stop(): void {
+    this.stopSource();
+    this.playing = false;
+    this.isPreview = false;
+    this.pausedOffsetSec = 0;
+  }
+
+  getCurrentTimeSec(): number {
+    if (!this.playing || !this.ctx) return this.pausedOffsetSec;
+    return this.startOffsetSec + (this.ctx.currentTime - this.startCtxTime) * this.rate;
+  }
+
+  getCurrentTimeMs(): number {
+    return this.getCurrentTimeSec() * 1000;
+  }
+
+  isPlaying(): boolean {
+    return this.playing;
+  }
+
+  private stopSource(): void {
+    if (!this.source) return;
+    try {
+      this.source.onended = null;
+      this.source.stop();
+      this.source.disconnect();
+    } catch {
+      // node already stopped
+    }
+    this.source = null;
+  }
+}
+
+export const audioEngine = new AudioEngine();

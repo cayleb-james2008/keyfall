@@ -1,0 +1,42 @@
+# Dependencies & builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Logs & temporary outputs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+coverage/
+test-results/
+playwright-report/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Local user library & downloaded audio (starter-songs/ stays committed)
+library/
+*.mp3
+*.m4a
+*.flac
+*.wav
+*.ogg
+*.osz
+*.osk
+!public/starter-songs/**/*.ogg
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
