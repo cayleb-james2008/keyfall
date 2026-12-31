@@ -146,12 +146,31 @@ def generate_with_mapperatorinator(
             f"Mapperatorinator not found at {config.MAPPERATORINATOR_DIR}"
         )
 
+    if mode == "mania" and timing is not None:
+        try:
+            from .mapper_v32_engine import generate_v32_mania_osu, is_v32_available
+
+            if is_v32_available():
+                t0 = time.monotonic()
+                osu_txt, label = generate_v32_mania_osu(
+                    audio_path=audio_path, title=title, artist=artist, timing=timing,
+                    target_star=difficulty_star,
+                    hold_note_ratio=(hold_note_ratio if hold_note_ratio is not None else 0.14),
+                    seed=seed, version=version,
+                )
+                return NeuralResult(
+                    osu_text=osu_txt, engine=label, model_cfg="v32",
+                    precision="bf16", elapsed_s=round(time.monotonic() - t0, 2),
+                )
+        except Exception as exc:
+            logger.warning("In-process v32 failed (%s); falling back to subprocess chain.", exc)
+
     config.ensure_dirs()
     attempts = [
-        ("v32-mini", "cuda", "bf16", False),
+        ("v32", "cuda", "bf16", True),
+        ("v32-mini", "cuda", "bf16", True),
         ("v32-mini", "cuda", "fp32", False),
         ("v31", "cuda", "bf16", False),
-        ("v31", "cuda", "fp32", False),
         ("v32-mini", "cpu", "fp32", False),
     ]
     env = os.environ.copy()

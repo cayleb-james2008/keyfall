@@ -252,9 +252,10 @@ def detect_stem_onsets(
             for cand in (pos - 1, pos):
                 if 0 <= cand < len(anchor_times):
                     d = abs(anchor_times[cand] - raw_ms)
-                    if d < best_d:
+                    tol = MICRO_SNAP_MS if anchors[cand][2] in (0, 2) else 12.0
+                    if d <= tol and d < best_d:
                         best_d, best_i = d, cand
-            if best_i >= 0 and best_d <= MICRO_SNAP_MS:
+            if best_i >= 0:
                 a_t, beat_idx, sub_idx, is_down, beat_ms = anchors[best_i]
                 t_ms = int(round(a_t))
         if events and t_ms - events[-1].t_ms < MIN_EVENT_GAP_MS:

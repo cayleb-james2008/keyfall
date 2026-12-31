@@ -141,18 +141,26 @@ def build_quarter_grid(
         grid = []
         for idx, (t0, bl) in enumerate(timing_points):
             seg_end = timing_points[idx + 1][0] if idx + 1 < len(timing_points) else max_t
-            step = max(45.0, bl / 4.0)
-            k = 0 if idx > 0 else math.floor((0.0 - t0) / step)
-            while t0 + k * step < seg_end:
-                val = t0 + k * step
-                if val >= 0.0:
-                    grid.append(val)
+            bl_safe = max(180.0, bl)
+            k = 0 if idx > 0 else math.floor((0.0 - t0) / bl_safe)
+            while t0 + k * bl_safe < seg_end:
+                b0 = t0 + k * bl_safe
+                for frac in (0.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75):
+                    val = b0 + bl_safe * frac
+                    if 0.0 <= val < seg_end:
+                        grid.append(val)
                 k += 1
+        grid.sort()
         return grid
-    step = beat_len_ms / 4.0
-    k0 = math.floor((0.0 - offset_ms) / step) - 1
-    k1 = math.ceil((max_t - offset_ms) / step) + 2
-    return [offset_ms + k * step for k in range(k0, k1)]
+    k0 = math.floor((0.0 - offset_ms) / beat_len_ms) - 1
+    k1 = math.ceil((max_t - offset_ms) / beat_len_ms) + 2
+    grid = []
+    for k in range(k0, k1):
+        b0 = offset_ms + k * beat_len_ms
+        for frac in (0.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75):
+            grid.append(b0 + beat_len_ms * frac)
+    grid.sort()
+    return grid
 
 
 def nearest_grid(t: float, grid: list[float]) -> float:
