@@ -17,7 +17,7 @@ from .edit_stitcher import CLIPS_DIR, stitch_clips_to_journey, transcribe_clip_w
 from .jobs import create_job, get_job, gpu_semaphore
 from .map_qa import validate_and_repair
 from .map_visuals import enrich_song_meta
-from .mapper_stems import generate_stem_4k_chart
+from .mapper_signature import generate_signature_4k_chart
 from .timing_analyzer import analyze_chapter_timings
 
 logger = logging.getLogger(__name__)
@@ -80,15 +80,17 @@ async def _run_stitch_job(job_id: str, title: str, theme_tag: str, urls: list[st
         beat_ms = [b * 1000.0 for b in timing.beat_times]
 
         async with gpu_semaphore:
-            job.push("Mapping Signature 4K", 0.58, "Separating stems & building instrument-locked 4K chart...")
+            job.push("Mapping Signature 4K", 0.58, "Mapping per-chapter musical Signature 4K chart...")
             res = await asyncio.to_thread(
-                generate_stem_4k_chart,
+                generate_signature_4k_chart,
                 audio_path, title, theme_tag, timing,
-                journey["subtitles"], journey["crescendos"], use_gpu,
+                journey["chapters"], journey["subtitles"], journey["crescendos"], use_gpu,
             )
             qa = validate_and_repair(
-                res.osu_text, auto_repair=True, beat_times_ms=beat_ms,
-                enforce_gates=True, strict_gates=True, onset_peaks_ms=res.onset_peaks_ms,
+                res.osu_text, auto_repair=True,
+                beat_times_ms=(None if res.neural else beat_ms),
+                enforce_gates=True, strict_gates=True,
+                onset_peaks_ms=(None if res.neural else res.onset_peaks_ms),
             )
             if not qa.valid:
                 raise RuntimeError(f"Map failed QA for Signature 4K: {', '.join(qa.issues)}")

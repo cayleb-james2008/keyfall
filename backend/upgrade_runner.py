@@ -10,8 +10,8 @@ from .jobs import get_job, gpu_semaphore
 from .library import load_song_meta
 from .map_qa import validate_and_repair
 from .map_visuals import enrich_song_meta
-from .mapper_stems import generate_stem_4k_chart
-from .timing_analyzer import analyze_timing
+from .mapper_signature import generate_signature_4k_chart
+from .timing_analyzer import analyze_chapter_timings, analyze_timing
 
 logger = logging.getLogger(__name__)
 
@@ -37,31 +37,37 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
             status="running",
             song_id=song_id,
         )
-        timing = await asyncio.to_thread(analyze_timing, audio, True)
+        chapters = meta.get("chapters") or []
+        timing = await asyncio.to_thread(
+            analyze_chapter_timings, audio, chapters, True, True
+        ) if len(chapters) > 1 else await asyncio.to_thread(analyze_timing, audio, True)
         beat_ms = [b * 1000.0 for b in timing.beat_times]
 
         async with gpu_semaphore:
             job.push(
                 "Mapping Signature 4K",
                 0.42,
-                f"Separating stems & mapping Signature 4K for {title}...",
+                f"Mapping Signature 4K for {title} with Mapperatorinator v32...",
                 song_id=song_id,
             )
             res = await asyncio.to_thread(
-                generate_stem_4k_chart,
+                generate_signature_4k_chart,
                 audio,
                 title,
                 artist,
                 timing,
+                chapters or None,
                 meta.get("subtitles"),
                 meta.get("crescendos"),
+                True,
             )
             qa = validate_and_repair(
                 res.osu_text,
                 auto_repair=True,
-                beat_times_ms=beat_ms,
+                beat_times_ms=(None if res.neural else beat_ms),
                 enforce_gates=True,
                 strict_gates=True,
+                onset_peaks_ms=(None if res.neural else res.onset_peaks_ms),
             )
             if not qa.valid or qa.object_count == 0:
                 raise RuntimeError(f"QA failed for Signature 4K: {', '.join(qa.issues)}")
@@ -81,6 +87,8 @@ async def run_upgrade_neural_job(job_id: str, song_id: str) -> None:
             if qa.quality:
                 entry["syncQuality"] = qa.quality.to_dict()
 
+        meta["bpm"] = timing.bpm
+        meta["offsetMs"] = timing.offset_ms
         meta["difficulties"] = [entry]
         meta["engine"] = res.engine
         meta["ergonomicV1"] = True

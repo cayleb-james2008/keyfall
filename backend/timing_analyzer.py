@@ -59,7 +59,7 @@ def _pick_preview_time_ms(y: np.ndarray, sr: int, duration_s: float) -> int:
 
 
 def _estimate_bpm_and_offset(beat_times: list[float]) -> tuple[float, float]:
-    """Estimate accurate continuous BPM (trimmed mean + steady-run regression) without hop quantization."""
+    """Estimate accurate continuous BPM (global inlier regression + circular phase lock)."""
     if len(beat_times) < 2:
         return 120.0, 0.0
     arr = np.asarray(beat_times, dtype=np.float64)
@@ -67,49 +67,39 @@ def _estimate_bpm_and_offset(beat_times: list[float]) -> tuple[float, float]:
     valid = diffs[(diffs > 0.22) & (diffs < 1.35)]
     if valid.size == 0:
         return 120.0, float(round(beat_times[0] * 1000.0, 2))
-
-    lo, hi = float(np.percentile(valid, 20)), float(np.percentile(valid, 80))
-    trimmed = valid[(valid >= lo) & (valid <= hi)]
-    med_dt = float(np.mean(trimmed)) if trimmed.size else float(np.median(valid))
-
-    # Refine slope via least-squares regression on the longest steady beat run.
-    best_start, best_len, cur_start, cur_len = 0, 0, 0, 0
-    for i, d in enumerate(diffs):
-        if abs(d - med_dt) <= max(0.032, med_dt * 0.08):
-            if cur_len == 0:
-                cur_start = i
-            cur_len += 1
-            if cur_len > best_len:
-                best_start, best_len = cur_start, cur_len
-        else:
-            cur_len = 0
-    if best_len >= 8:
-        seg = arr[best_start : best_start + best_len + 1]
-        xs = np.arange(seg.size, dtype=np.float64)
-        slope = float(np.polyfit(xs, seg, 1)[0])
+    med_dt = float(np.median(valid))
+    t_ref = float(arr[len(arr) // 2])
+    k = np.round((arr - t_ref) / med_dt)
+    mask = np.abs((arr - t_ref) - k * med_dt) <= max(0.055, med_dt * 0.14)
+    k_in, arr_in = k[mask], arr[mask]
+    if arr_in.size >= 8 and float(np.ptp(k_in)) >= 6.0:
+        slope, intercept = np.polyfit(k_in, arr_in, 1)
         if 0.22 < slope < 1.35:
-            med_dt = slope
-        seg_std_ms = float(np.std(np.diff(seg)) * 1000.0)
+            med_dt = float(slope)
+        res_std_ms = float(np.std(arr_in - (slope * k_in + intercept)) * 1000.0)
     else:
-        seg_std_ms = float(np.std(valid) * 1000.0)
+        res_std_ms = float(np.std(valid) * 1000.0)
 
     bpm = 60.0 / med_dt if med_dt > 0 else 120.0
     while bpm < 75.0:
         bpm *= 2.0
     while bpm > 215.0:
         bpm /= 2.0
-
-    # Gently snap tight electronic/studio tempos to exact integer or .5 BPM.
-    if seg_std_ms < 18.0:
+    if res_std_ms < 24.0:
         nearest_half = round(bpm * 2.0) / 2.0
-        if abs(bpm - nearest_half) <= 0.18:
+        if abs(bpm - nearest_half) <= 0.28:
             bpm = nearest_half
 
-    offset_ms = float(beat_times[0] * 1000.0)
     beat_len_ms = 60000.0 / bpm
+    phase_src = arr_in if arr_in.size >= 4 else arr
+    angles = (2.0 * np.pi) * ((phase_src * 1000.0) % beat_len_ms) / beat_len_ms
+    mean_ang = float(np.arctan2(np.mean(np.sin(angles)), np.mean(np.cos(angles))))
+    offset_ms = (mean_ang / (2.0 * np.pi)) * beat_len_ms
+    while offset_ms < 0.0:
+        offset_ms += beat_len_ms
     while offset_ms >= beat_len_ms:
         offset_ms -= beat_len_ms
-    return round(bpm, 2), round(max(0.0, offset_ms), 2)
+    return round(bpm, 2), round(offset_ms, 2)
 
 
 def _calibrate_beat_phase(

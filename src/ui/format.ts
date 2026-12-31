@@ -58,6 +58,8 @@ export function formatIntensityTier(stars: number): { label: string; tone: 'cyan
 export function formatMapperLabel(source: SourceKind, engine?: string): string {
   if (engine) {
     const lower = engine.toLowerCase();
+    if (lower.includes('v32')) return 'Mapperatorinator v32';
+    if (lower.includes('piano')) return 'Piano 4K DSP';
     if (lower.includes('stem') || lower.includes('hdemucs')) return '4-Stem HDemucs';
     if (lower.includes('mapperator')) return 'Mapperatorinator';
     if (lower.includes('beatsync')) return 'BeatSync v2';

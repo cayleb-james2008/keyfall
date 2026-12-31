@@ -197,9 +197,15 @@ def build_fluid_4k_osu(
     subtitles: list[dict] | None = None,
     crescendos: list[dict] | None = None,
 ) -> tuple[str, dict[str, int], list[float]]:
-    """Generate the complete onset-truth-first Signature 4K .osu text."""
+    """Generate the complete pitch-contour piano Signature 4K .osu text."""
+    from .mapper_piano import allocate_piano_4k_notes, extract_melody_pitch_and_chroma
+
     events, onset_peaks_ms = detect_stem_onsets(stems, timing)
-    notes, counts = allocate_fluid_4k_notes(events, subtitles=subtitles, crescendos=crescendos)
+    mel = stems["vocals"] + stems["other"]
+    pitch_track, chroma = extract_melody_pitch_and_chroma(mel)
+    notes, counts = allocate_piano_4k_notes(
+        events, pitch_track, chroma, subtitles=subtitles, crescendos=crescendos,
+    )
     lines = osu_header(
         3, title, artist, "Signature 4K", timing.preview_time_ms,
         timing.bpm, timing.offset_ms, hp=4.5, cs=4.0, od=6.5, ar=5.0,

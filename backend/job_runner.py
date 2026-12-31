@@ -13,7 +13,7 @@ from .map_qa import validate_and_repair
 from .map_visuals import enrich_song_meta
 from .mapper_musical import generate_mania_dsp, generate_std_dsp
 from .mapper_neural import NeuralMapperError, generate_with_mapperatorinator
-from .mapper_stems import generate_stem_4k_chart
+from .mapper_signature import generate_signature_4k_chart
 from .timing_analyzer import analyze_timing
 from .video_visuals import fetch_song_video
 
@@ -73,15 +73,21 @@ async def run_generation_job(
         diff_entries: list[dict] = []
         used_engine = engine_choice
         stem_mapped = False
-        use_single_stem = engine_choice == "stems" and "standard" not in modes
+        use_single_signature = engine_choice in {"stems", "neural"} and "standard" not in modes and (
+            len(difficulties) == 1 and difficulties[0] == "Signature"
+        )
 
         async with gpu_semaphore:
-            if use_single_stem:
-                job.push("Separating stems & mapping 4K", 0.35, "Building Signature 4K chart...", song_id=ingested.song_id)
-                res = await asyncio.to_thread(generate_stem_4k_chart, ingested.audio_path, ingested.title, ingested.artist, timing)
+            if use_single_signature:
+                job.push("Mapping Signature 4K", 0.35, "Building musical Signature 4K chart...", song_id=ingested.song_id)
+                res = await asyncio.to_thread(
+                    generate_signature_4k_chart, ingested.audio_path, ingested.title, ingested.artist, timing
+                )
                 qa = validate_and_repair(
-                    res.osu_text, auto_repair=True, beat_times_ms=beat_ms,
-                    enforce_gates=True, strict_gates=True, onset_peaks_ms=res.onset_peaks_ms,
+                    res.osu_text, auto_repair=True,
+                    beat_times_ms=(None if res.neural else beat_ms),
+                    enforce_gates=True, strict_gates=True,
+                    onset_peaks_ms=(None if res.neural else res.onset_peaks_ms),
                 )
                 if not qa.valid:
                     raise RuntimeError(f"Generated map failed QA for Signature 4K: {', '.join(qa.issues)}")
