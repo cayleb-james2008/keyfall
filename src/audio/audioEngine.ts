@@ -25,27 +25,20 @@ export class AudioEngine {
   private previewLoopStartSec = 0; private previewLoopEndSec = 0; private previewCursorMs = 0;
   private pendingPreviewSeekMs: number | null = null;
   private loadRequestId = 0; private previewRequestId = 0; private fadeToken = 0;
+  private loadAbort: AbortController | null = null; private inFlightUrl: string | null = null;
+  private inFlightPromise: Promise<AudioBuffer | null> | null = null;
   private masterVol = 0.85; private musicVol = 0.8; private muted = false;
 
   ensureContext(): AudioContext {
     if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx({ latencyHint: 'interactive' });
-      this.masterGain = this.ctx.createGain();
-      this.musicGain = this.ctx.createGain();
+      this.masterGain = this.ctx.createGain(); this.musicGain = this.ctx.createGain();
       if (typeof this.ctx.createAnalyser === 'function') {
-        this.analyser = this.ctx.createAnalyser();
-        this.analyser.fftSize = SPECTRUM_FFT_SIZE;
-        this.analyser.smoothingTimeConstant = 0.78;
-        this.musicGain.connect(this.analyser);
-        this.analyser.connect(this.masterGain);
-      } else {
-        this.musicGain.connect(this.masterGain);
-      }
-      this.masterGain.connect(this.ctx.destination);
-      this.applyVolumes();
+        this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = SPECTRUM_FFT_SIZE; this.analyser.smoothingTimeConstant = 0.78;
+        this.musicGain.connect(this.analyser); this.analyser.connect(this.masterGain);
+      } else { this.musicGain.connect(this.masterGain); }
+      this.masterGain.connect(this.ctx.destination); this.applyVolumes();
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -63,12 +56,9 @@ export class AudioEngine {
   }
 
   setVolumes(master: number, music: number, muted = false): void {
-    this.masterVol = Math.max(0, Math.min(1, master));
-    this.musicVol = Math.max(0, Math.min(1, music));
-    this.muted = muted;
-    this.applyVolumes();
+    this.masterVol = Math.max(0, Math.min(1, master)); this.musicVol = Math.max(0, Math.min(1, music));
+    this.muted = muted; this.applyVolumes();
   }
-
   private applyVolumes(): void {
     if (!this.ctx || !this.masterGain || !this.musicGain) return;
     const t = this.ctx.currentTime;
@@ -92,25 +82,39 @@ export class AudioEngine {
     const cached = this.bufferCache.get(url);
     if (cached) {
       this.bufferCache.delete(url); this.bufferCache.set(url, cached);
-      this.buffer = cached;
-      return cached;
+      this.buffer = cached; return cached;
     }
+    if (this.inFlightUrl === url && this.inFlightPromise) {
+      const buf = await this.inFlightPromise;
+      if (buf) this.buffer = buf;
+      return buf;
+    }
+    this.loadAbort?.abort();
+    const ac = new AbortController(); this.loadAbort = ac;
     const reqId = ++this.loadRequestId; const ctx = this.ensureContext();
-    try {
-      const res = await fetch(url);
-      if (!res.ok || reqId !== this.loadRequestId) return null;
-      const ab = await res.arrayBuffer();
-      if (reqId !== this.loadRequestId) return null;
-      const decoded = await ctx.decodeAudioData(ab);
-      if (reqId !== this.loadRequestId) return null;
-      this.bufferCache.set(url, decoded);
-      while (this.bufferCache.size > MAX_CACHE_BUFFERS) {
-        const oldest = this.bufferCache.keys().next().value;
-        if (oldest !== undefined) this.bufferCache.delete(oldest);
+    const work = (async (): Promise<AudioBuffer | null> => {
+      try {
+        const res = await fetch(url, { signal: ac.signal });
+        if (!res.ok || reqId !== this.loadRequestId) return null;
+        const ab = await res.arrayBuffer();
+        if (reqId !== this.loadRequestId) return null;
+        const decoded = await ctx.decodeAudioData(ab);
+        if (reqId !== this.loadRequestId) return null;
+        this.bufferCache.set(url, decoded);
+        while (this.bufferCache.size > MAX_CACHE_BUFFERS) {
+          const oldest = this.bufferCache.keys().next().value;
+          if (oldest !== undefined) this.bufferCache.delete(oldest);
+        }
+        this.buffer = decoded; return decoded;
+      } catch { return null; }
+      finally {
+        if (this.inFlightUrl === url && this.loadRequestId === reqId) {
+          this.inFlightUrl = null; this.inFlightPromise = null; this.loadAbort = null;
+        }
       }
-      this.buffer = decoded;
-      return decoded;
-    } catch { return null; }
+    })();
+    this.inFlightUrl = url; this.inFlightPromise = work;
+    return work;
   }
 
   getDurationMs(): number { return this.buffer ? this.buffer.duration * 1000 : 0; }
@@ -290,5 +294,4 @@ export class AudioEngine {
     this.source = null;
   }
 }
-
 export const audioEngine = new AudioEngine();

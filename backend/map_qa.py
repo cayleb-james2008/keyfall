@@ -231,6 +231,7 @@ def validate_and_repair(
     beat_times_ms: list[float] | None = None,
     enforce_gates: bool = False,
     strict_gates: bool = False,
+    onset_peaks_ms: list[float] | None = None,
 ) -> QAReport:
     """Validate and optionally repair a .osu chart, returning exact rosu-pp-py stars."""
     sections, mode_int, key_count = _parse_sections(osu_text)
@@ -267,7 +268,10 @@ def validate_and_repair(
     quality: ChartQualityMetrics | None = None
     if mode_int == 3 and key_count == 4 and obj_count > 0:
         if enforce_gates:
-            repaired_text, quality = enforce_mania_gates(repaired_text, beat_times_ms=beat_times_ms, auto_repair=auto_repair, strict=True)
+            repaired_text, quality = enforce_mania_gates(
+                repaired_text, beat_times_ms=beat_times_ms, auto_repair=auto_repair,
+                strict=True, onset_peaks_ms=onset_peaks_ms,
+            )
             repairs.extend(quality.repairs)
             s_post, _, _ = _parse_sections(repaired_text)
             ho = next((l for n, l in s_post if n == "[HitObjects]"), [])
@@ -275,7 +279,7 @@ def validate_and_repair(
             obj_count = len(non_empty)
             ln_count = sum(1 for r in non_empty if (int(r.split(",")[3]) & 128))
         else:
-            quality = audit_mania_quality(repaired_text, beat_times_ms=beat_times_ms, strict=False)
+            quality = audit_mania_quality(repaired_text, beat_times_ms=beat_times_ms, strict=False, onset_peaks_ms=onset_peaks_ms)
         if strict_gates and not quality.gates_passed:
             issues.extend(quality.gate_failures)
     if obj_count == 0:

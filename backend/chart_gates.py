@@ -10,6 +10,9 @@ MIN_FLAM_GAP_MS = 75
 MIN_LANE_GAP_MS = 140
 MIN_LN_MS = 220
 MAX_BEAT_ERR_MS = 12.0
+MAX_ONSET_ERR_MS = 12.0
+MAX_GHOST_RATIO = 0.12
+GHOST_DIST_MS = 35.0
 MAX_LANE_IMBALANCE = 2.2
 MAX_CONCURRENT_LNS = 2
 MAX_CHORD_SIZE = 3
@@ -22,6 +25,8 @@ class ChartQualityMetrics:
     flam_count: int = 0
     beat_err_median_ms: float = 0.0
     beat_err_p90_ms: float = 0.0
+    onset_err_median_ms: float = 0.0
+    ghost_ratio: float = 0.0
     lane_imbalance: float = 1.0
     tight_jack_count: int = 0
     tight_jack_ratio: float = 0.0
@@ -59,7 +64,8 @@ def split_osu(osu_text: str) -> tuple[list[tuple[str, list[str]]], int, int]:
     return sections, mode_int, max(1, key_count)
 
 
-def first_uninherited_timing(tp_lines: list[str]) -> tuple[float, float]:
+def all_uninherited_timings(tp_lines: list[str]) -> list[tuple[float, float]]:
+    out: list[tuple[float, float]] = []
     for raw in tp_lines:
         parts = raw.strip().split(",")
         if len(parts) < 2:
@@ -70,8 +76,14 @@ def first_uninherited_timing(tp_lines: list[str]) -> tuple[float, float]:
         except ValueError:
             continue
         if uninh and math.isfinite(t0) and math.isfinite(bl) and bl > 0:
-            return t0, bl
-    return 0.0, 500.0
+            out.append((t0, bl))
+    out.sort(key=lambda pair: pair[0])
+    return out
+
+
+def first_uninherited_timing(tp_lines: list[str]) -> tuple[float, float]:
+    pts = all_uninherited_timings(tp_lines)
+    return pts[0] if pts else (0.0, 500.0)
 
 
 def parse_mania(lines: list[str]) -> list[tuple[int, int, int, int]]:
@@ -101,24 +113,41 @@ def build_quarter_grid(
     offset_ms: float,
     beat_len_ms: float,
     beat_times_ms: list[float] | None,
+    timing_points: list[tuple[float, float]] | None = None,
 ) -> list[float]:
     if not objs:
         return []
     max_t = max(o[2] for o in objs) + beat_len_ms * 2.0
     if beat_times_ms and len(beat_times_ms) >= 4:
         beats = sorted(float(b) for b in beat_times_ms if math.isfinite(b))
+        diffs = [beats[i + 1] - beats[i] for i in range(len(beats) - 1)]
         nom = beat_len_ms if 180.0 <= beat_len_ms <= 2000.0 else 500.0
-        while beats[0] - nom >= 0.0:
-            beats.insert(0, beats[0] - nom)
-        while beats[-1] < max_t:
-            beats.append(beats[-1] + nom)
         grid: list[float] = []
-        for i in range(len(beats)):
-            b0 = beats[i]
-            span = (beats[i + 1] - b0) if (i + 1 < len(beats)) else nom
-            b_len = span if 0.55 * nom <= span <= 1.7 * nom else nom
+        for i, b0 in enumerate(beats):
+            lo, hi = max(0, i - 2), min(len(diffs), i + 3)
+            loc = sorted(diffs[lo:hi])
+            local_med = loc[len(loc) // 2] if loc else nom
+            span = diffs[i] if i < len(diffs) else local_med
+            b_len = span if 0.55 * local_med <= span <= 1.7 * local_med else local_med
+            if not (180.0 <= b_len <= 2000.0):
+                b_len = nom
             for s in range(4):
                 grid.append(b0 + b_len * (s / 4.0))
+            for s in (1, 2):
+                grid.append(b0 + b_len * (s / 3.0))
+        grid.sort()
+        return grid
+    if timing_points and len(timing_points) > 1:
+        grid = []
+        for idx, (t0, bl) in enumerate(timing_points):
+            seg_end = timing_points[idx + 1][0] if idx + 1 < len(timing_points) else max_t
+            step = max(45.0, bl / 4.0)
+            k = 0 if idx > 0 else math.floor((0.0 - t0) / step)
+            while t0 + k * step < seg_end:
+                val = t0 + k * step
+                if val >= 0.0:
+                    grid.append(val)
+                k += 1
         return grid
     step = beat_len_ms / 4.0
     k0 = math.floor((0.0 - offset_ms) / step) - 1
@@ -149,20 +178,30 @@ def audit_mania_quality(
     osu_text: str,
     beat_times_ms: list[float] | None = None,
     strict: bool = True,
+    onset_peaks_ms: list[float] | None = None,
 ) -> ChartQualityMetrics:
     sections, mode_int, key_count = split_osu(osu_text)
     if mode_int != 3 or key_count != 4:
         return ChartQualityMetrics()
     sec_map = {name: lines for name, lines in sections}
-    offset_ms, beat_len_ms = first_uninherited_timing(sec_map.get("[TimingPoints]", []))
+    tps = all_uninherited_timings(sec_map.get("[TimingPoints]", []))
+    offset_ms, beat_len_ms = tps[0] if tps else (0.0, 500.0)
     objs = parse_mania(sec_map.get("[HitObjects]", []))
     if not objs:
         return ChartQualityMetrics(gates_passed=False, gate_failures=["No hit objects found"])
 
-    grid = build_quarter_grid(objs, offset_ms, beat_len_ms, beat_times_ms)
+    grid = build_quarter_grid(objs, offset_ms, beat_len_ms, beat_times_ms, timing_points=tps)
     errs = [abs(t - nearest_grid(t, grid)) for t, _, _, _ in objs] if grid else [0.0]
     med_err = round(percentile(errs, 0.5), 2)
     p90_err = round(percentile(errs, 0.9), 2)
+
+    onset_med, ghost_ratio = 0.0, 0.0
+    has_onsets = bool(onset_peaks_ms)
+    if has_onsets:
+        o_sorted = sorted(float(x) for x in onset_peaks_ms if math.isfinite(x))
+        o_errs = [abs(t - nearest_grid(t, o_sorted)) for t, _, _, _ in objs]
+        onset_med = round(percentile(o_errs, 0.5), 2)
+        ghost_ratio = round(sum(1 for e in o_errs if e > GHOST_DIST_MS) / max(1, len(o_errs)), 4)
 
     uniq_ts = sorted({t for t, _, _, _ in objs})
     flam_count = sum(1 for i in range(1, len(uniq_ts)) if 0 < (uniq_ts[i] - uniq_ts[i - 1]) < MIN_FLAM_GAP_MS)
@@ -189,7 +228,12 @@ def audit_mania_quality(
     failures: list[str] = []
     if flam_count > 0:
         failures.append(f"Micro-flams detected (<75ms): {flam_count}")
-    if med_err > MAX_BEAT_ERR_MS:
+    if has_onsets:
+        if onset_med > MAX_ONSET_ERR_MS:
+            failures.append(f"Audio onset drift: median {onset_med:.1f}ms > {MAX_ONSET_ERR_MS:.0f}ms")
+        if ghost_ratio > MAX_GHOST_RATIO:
+            failures.append(f"Ghost note ratio too high: {ghost_ratio:.1%} > {MAX_GHOST_RATIO:.0%}")
+    elif med_err > MAX_BEAT_ERR_MS:
         failures.append(f"Off-beat grid drift: median {med_err:.1f}ms > {MAX_BEAT_ERR_MS:.0f}ms")
     if len(objs) >= 32 and imbal > MAX_LANE_IMBALANCE:
         failures.append(f"Lane imbalance {imbal:.2f}x > {MAX_LANE_IMBALANCE:.1f}x")
@@ -202,6 +246,7 @@ def audit_mania_quality(
 
     return ChartQualityMetrics(
         flam_count=flam_count, beat_err_median_ms=med_err, beat_err_p90_ms=p90_err,
+        onset_err_median_ms=onset_med, ghost_ratio=ghost_ratio,
         lane_imbalance=imbal, tight_jack_count=tight_jacks, tight_jack_ratio=jack_ratio,
         max_chord=max_chord, max_concurrent_lns=max_lns,
         gates_passed=len(failures) == 0, gate_failures=failures,
@@ -213,10 +258,11 @@ def enforce_mania_gates(
     beat_times_ms: list[float] | None = None,
     auto_repair: bool = True,
     strict: bool = True,
+    onset_peaks_ms: list[float] | None = None,
 ) -> tuple[str, ChartQualityMetrics]:
     """Audit and optionally auto-repair a 4K Mania .osu chart against all sync/flow gates."""
     from .chart_gate_repair import repair_mania_osu
 
     if not auto_repair:
-        return osu_text, audit_mania_quality(osu_text, beat_times_ms=beat_times_ms, strict=strict)
-    return repair_mania_osu(osu_text, beat_times_ms=beat_times_ms, strict=strict)
+        return osu_text, audit_mania_quality(osu_text, beat_times_ms=beat_times_ms, strict=strict, onset_peaks_ms=onset_peaks_ms)
+    return repair_mania_osu(osu_text, beat_times_ms=beat_times_ms, strict=strict, onset_peaks_ms=onset_peaks_ms)

@@ -184,3 +184,47 @@ def test_video_routes_get_and_post_validation(tmp_path: Path, monkeypatch):
     r_post = client.post("/api/library/demo-track/video", json={"url": "https://youtu.be/abc123"})
     assert r_post.status_code == 200
     assert r_post.json()["videoTitle"] == "Demo Edit"
+
+
+def test_video_route_bounded_range_chunks_and_head(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "lib")
+    config.ensure_dirs()
+    song_dir = config.DATA_DIR / "big-video"
+    song_dir.mkdir(parents=True)
+    size = 5 * 1024 * 1024  # 5 MiB
+    payload = (bytes(range(256)) * (size // 256))
+    (song_dir / "video.mp4").write_bytes(payload)
+
+    client = TestClient(backend_app.app)
+    h = client.head("/api/library/big-video/video")
+    assert h.status_code == 200
+    assert h.headers["accept-ranges"] == "bytes"
+    assert h.headers["content-length"] == str(size)
+
+    r1 = client.get("/api/library/big-video/video", headers={"Range": "bytes=0-"})
+    assert r1.status_code == 206
+    assert r1.headers["content-length"] == str(2 * 1024 * 1024)
+    assert r1.headers["content-range"] == f"bytes 0-{2 * 1024 * 1024 - 1}/{size}"
+    assert r1.content == payload[: 2 * 1024 * 1024]
+
+    r2 = client.get("/api/library/big-video/video", headers={"Range": "bytes=2097152-"})
+    assert r2.status_code == 206
+    assert r2.headers["content-length"] == str(2 * 1024 * 1024)
+    assert r2.headers["content-range"] == f"bytes 2097152-4194303/{size}"
+    assert r2.content == payload[2097152:4194304]
+
+    r3 = client.get("/api/library/big-video/video", headers={"Range": "bytes=4194304-"})
+    assert r3.status_code == 206
+    assert r3.headers["content-length"] == str(1024 * 1024)
+    assert r3.headers["content-range"] == f"bytes 4194304-{size - 1}/{size}"
+    assert r3.content == payload[4194304:]
+
+    r4 = client.get("/api/library/big-video/video", headers={"Range": "bytes=-1024"})
+    assert r4.status_code == 206
+    assert r4.headers["content-length"] == "1024"
+    assert r4.headers["content-range"] == f"bytes {size - 1024}-{size - 1}/{size}"
+    assert r4.content == payload[-1024:]
+
+    r5 = client.get("/api/library/big-video/video", headers={"Range": "bytes=99999999-"})
+    assert r5.status_code == 416
+    assert r5.headers["content-range"] == f"bytes */{size}"

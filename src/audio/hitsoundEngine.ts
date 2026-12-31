@@ -9,7 +9,7 @@ interface PackSpec {
 }
 
 const PACK_SPECS: Record<HitsoundPackId, PackSpec> = {
-  'soft-thock': { baseFreq: 196, endFreq: 62, decaySec: 0.042, oscType: 'triangle', clickGain: 0.28, clickFreq: 2100, clickQ: 1.8, clickDecaySec: 0.011, noiseGain: 0.16, noiseHighpass: 1700 },
+  'soft-thock': { baseFreq: 196, endFreq: 62, decaySec: 0.042, oscType: 'triangle', clickGain: 0.38, clickFreq: 2100, clickQ: 1.8, clickDecaySec: 0.011, noiseGain: 0.16, noiseHighpass: 1700 },
   'crisp-click': { baseFreq: 290, endFreq: 95, decaySec: 0.022, oscType: 'triangle', clickGain: 0.42, clickFreq: 3900, clickQ: 2.2, clickDecaySec: 0.009, noiseGain: 0.22, noiseHighpass: 4100 },
   'mech-switch': { baseFreq: 245, endFreq: 82, decaySec: 0.032, oscType: 'triangle', clickGain: 0.36, clickFreq: 2850, clickQ: 2.0, clickDecaySec: 0.012, noiseGain: 0.26, noiseHighpass: 2600 },
   'arcade-synth': { baseFreq: 260, endFreq: 78, decaySec: 0.036, oscType: 'sine', clickGain: 0.32, clickFreq: 4600, clickQ: 2.6, clickDecaySec: 0.014, noiseGain: 0.14, noiseHighpass: 5200 },
@@ -33,6 +33,10 @@ export class HitsoundEngine {
   getPack(): HitsoundPackId { return this.pack; }
   setVolume(vol: number): void { this.volume = Math.max(0, Math.min(1, vol)); }
   warmup(): void { this.ensureContext(); }
+  attachContext(ctx: AudioContext): void {
+    if (this.ctx === ctx) return;
+    this.ctx = ctx; this.masterBus = null; this.shortNoise = null; this.washNoise = null;
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -49,9 +53,16 @@ export class HitsoundEngine {
         lpf.type = 'lowpass'; lpf.frequency.value = 9500; lpf.Q.value = 0.6;
         comp.connect(lpf); lpf.connect(dest);
         this.masterBus = comp;
-      } else {
-        this.masterBus = dest;
-      }
+      } else { this.masterBus = dest; }
+    }
+    if (!this.masterBus) {
+      const dest: AudioNode = this.ctx.destination;
+      if (typeof this.ctx.createDynamicsCompressor === 'function' && typeof this.ctx.createBiquadFilter === 'function') {
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -12; comp.knee.value = 16; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.055;
+        const lpf = this.ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = 9500; lpf.Q.value = 0.6;
+        comp.connect(lpf); lpf.connect(dest); this.masterBus = comp;
+      } else { this.masterBus = dest; }
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     if (!this.shortNoise) this.shortNoise = this.makeNoiseBuffer(this.ctx, 0.08, 0.24);
@@ -75,7 +86,7 @@ export class HitsoundEngine {
     const ctx = this.ensureContext(); if (!ctx) return;
     const spec = PACK_SPECS[packOverride ?? this.pack], now = ctx.currentTime;
     const vel = judgment === 'MAX' ? 1.05 : judgment === '300' ? 0.94 : judgment === '200' ? 0.8 : judgment === '100' ? 0.68 : judgment === '50' ? 0.6 : 1;
-    const g = this.volume * 0.42 * vel, v = this.jitter();
+    const g = this.volume * 0.54 * vel, v = this.jitter();
     const isKick = lane === 0 || Boolean(flags?.finish);
     const isSnare = lane === 1 || Boolean(flags?.clap);
     const isHat = lane === 3 || Boolean(flags?.whistle);

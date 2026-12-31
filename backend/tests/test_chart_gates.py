@@ -67,3 +67,24 @@ def test_strict_gates_block_unrepaired_flam_chart() -> None:
     qa = validate_and_repair(osu, auto_repair=False, enforce_gates=True, strict_gates=True)
     assert not qa.valid
     assert any("flam" in msg.lower() for msg in qa.issues)
+
+
+def test_onset_truth_gate_blocks_ghosts_and_preserves_real_onsets() -> None:
+    # Real swung/rubato notes 40ms off a rigid 120 BPM grid.
+    onsets = [540.0, 1040.0, 1540.0, 2040.0]
+    lines = [
+        "64,192,540,1,0,0:0:0:0:",
+        "192,192,1040,1,0,0:0:0:0:",
+        "320,192,1540,1,0,0:0:0:0:",
+        "448,192,2040,1,0,0:0:0:0:",
+    ]
+    osu = _build_osu(lines, bpm=120.0, offset_ms=0.0)
+    repaired, metrics = enforce_mania_gates(osu, auto_repair=True, strict=True, onset_peaks_ms=onsets)
+    assert metrics.gates_passed, f"Expected onset-grounded chart to pass: {metrics.gate_failures}"
+    assert metrics.onset_err_median_ms <= 2.0
+    assert ",540," in repaired and ",1040," in repaired, "Real swung onset must not be dragged 40ms onto grid"
+
+    ghost_onsets = [250.0, 750.0, 1250.0, 1750.0]
+    bad = audit_mania_quality(osu, strict=True, onset_peaks_ms=ghost_onsets)
+    assert not bad.gates_passed
+    assert bad.ghost_ratio > 0.5

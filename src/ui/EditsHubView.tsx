@@ -7,6 +7,7 @@ import { SovereignCommStrip } from './SovereignCommStrip';
 import { getEditJourneyWhisper } from '../lore/sovereignSpeech';
 import type { StudioView } from './TopbarCircuitPill';
 import { formatIntensityTier, formatMapperLabel, formatStarRange, formatStars, formatTime, gradeColor } from './format';
+import { releaseVideoElement } from './videoSyncController';
 
 interface EditsHubViewProps {
   songs: SongSummary[];
@@ -50,10 +51,40 @@ export function EditsHubView({
   onOpenCodex,
 }: EditsHubViewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const previewTimeRef = useRef(previewTimeMs);
+  previewTimeRef.current = previewTimeMs;
 
   useEffect(() => {
     const vid = videoRef.current;
-    if (!vid || !selectedSong?.videoUrl) return;
+    if (!vid) return;
+    const url = selectedSong?.videoUrl;
+    if (!url) {
+      releaseVideoElement(vid);
+      return;
+    }
+    const onMeta = () => {
+      if (previewTimeRef.current > 0 && Number.isFinite(vid.duration) && vid.duration > 1) {
+        try {
+          vid.currentTime = Math.max(0, Math.min(vid.duration - 0.5, previewTimeRef.current / 1000));
+        } catch {
+          // Ignore seek errors
+        }
+      }
+      void vid.play().catch(() => {});
+    };
+    vid.addEventListener('loadedmetadata', onMeta, { once: true });
+    vid.src = url;
+    vid.load();
+    void vid.play().catch(() => {});
+    return () => {
+      vid.removeEventListener('loadedmetadata', onMeta);
+      releaseVideoElement(vid);
+    };
+  }, [selectedSong?.videoUrl]);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || vid.readyState < 1 || vid.seeking) return;
     const targetSec = Math.max(0, previewTimeMs / 1000);
     if (Math.abs(vid.currentTime - targetSec) > 1.5) {
       try {
@@ -65,7 +96,7 @@ export function EditsHubView({
     if (vid.paused) {
       void vid.play().catch(() => {});
     }
-  }, [selectedSong?.id, selectedSong?.videoUrl, previewTimeMs]);
+  }, [previewTimeMs]);
 
   const chapters = selectedSong?.chapters ?? [];
   const activeChapterIdx = chapters.findIndex((ch) => previewTimeMs >= ch.startMs && previewTimeMs < ch.endMs);
@@ -77,15 +108,13 @@ export function EditsHubView({
         {selectedSong?.videoUrl ? (
           <video
             ref={videoRef}
-            key={selectedSong.id}
             className="kf-edits-bg-video"
-            src={selectedSong.videoUrl}
             poster={selectedSong.coverUrl}
             muted
             loop
             autoPlay
             playsInline
-            preload="auto"
+            preload="metadata"
           />
         ) : selectedSong?.coverUrl ? (
           <img className="kf-edits-bg-cover" src={selectedSong.coverUrl} alt="" />

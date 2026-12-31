@@ -86,9 +86,21 @@ def osu_header(
     sm: float = 1.4,
     audio_file: str = "audio.ogg",
     cover_file: str = "cover.jpg",
+    section_timings: list[tuple[float, float]] | None = None,
 ) -> list[str]:
     """Build a valid osu! v14 file header through [HitObjects]."""
-    beat_len = 60000.0 / max(40.0, bpm)
+    tp_lines: list[str] = []
+    if section_timings:
+        last_t = -1.0
+        for raw_t, raw_bpm in sorted(section_timings, key=lambda pair: float(pair[0])):
+            t_ms = max(0.0, float(raw_t))
+            if t_ms <= last_t:
+                continue
+            tp_lines.append(f"{t_ms:.2f},{60000.0 / max(40.0, float(raw_bpm)):.6f},4,2,0,80,1,0")
+            last_t = t_ms
+    if not tp_lines:
+        beat_len = 60000.0 / max(40.0, bpm)
+        tp_lines.append(f"{offset_ms:.2f},{beat_len:.6f},4,2,0,80,1,0")
     return [
         "osu file format v14",
         "",
@@ -133,7 +145,7 @@ def osu_header(
         f'0,0,"{cover_file}",0,0',
         "",
         "[TimingPoints]",
-        f"{offset_ms:.2f},{beat_len:.6f},4,2,0,80,1,0",
+        *tp_lines,
         "",
         "[HitObjects]",
     ]

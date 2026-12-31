@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import librosa
@@ -24,6 +24,7 @@ class TimingAnalysis:
     energy_curve: list[float]
     preview_time_ms: int
     engine: str
+    section_timings: list[tuple[float, float]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -147,9 +148,8 @@ def _calibrate_beat_phase(
     return beat_times, downbeat_times
 
 
-def _try_beat_this(audio_path: Path, use_gpu: bool = True) -> tuple[list[float], list[float]] | None:
+def _try_beat_this_array(arr: np.ndarray, sr: int, use_gpu: bool = True) -> tuple[list[float], list[float]] | None:
     try:
-        import soundfile as sf
         import torch
         from beat_this.inference import Audio2Beats
     except Exception:
@@ -160,7 +160,6 @@ def _try_beat_this(audio_path: Path, use_gpu: bool = True) -> tuple[list[float],
         if tracker is None:
             tracker = Audio2Beats(checkpoint_path="final0", device=device, dbn=False)
             _BEAT_THIS_CACHE[device] = tracker
-        arr, sr = sf.read(str(audio_path), dtype="float32")
         with torch.inference_mode():
             beats, downbeats = tracker(arr, sr)
         b_list = [round(float(x), 4) for x in beats]
@@ -172,6 +171,98 @@ def _try_beat_this(audio_path: Path, use_gpu: bool = True) -> tuple[list[float],
     return None
 
 
+def _try_beat_this(audio_path: Path, use_gpu: bool = True) -> tuple[list[float], list[float]] | None:
+    try:
+        import soundfile as sf
+        arr, sr = sf.read(str(audio_path), dtype="float32")
+    except Exception:
+        return None
+    return _try_beat_this_array(arr, sr, use_gpu=use_gpu)
+
+
+def _librosa_beats(y: np.ndarray, sr: int) -> tuple[list[float], list[float], float]:
+    hop = 256
+    onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop)
+    tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr, hop_length=hop, units="frames")
+    beats = [round(float(t), 4) for t in librosa.frames_to_time(beat_frames, sr=sr, hop_length=hop)]
+    return beats, beats[::4], (float(np.atleast_1d(tempo)[0]) if np.size(tempo) else 120.0)
+
+
+def analyze_chapter_timings(
+    audio_path: Path,
+    chapters: list[dict],
+    use_beat_this: bool = True,
+    use_gpu: bool = True,
+) -> TimingAnalysis:
+    """Analyze each stitched chapter independently so multi-tempo edits get exact per-chapter BPMs."""
+    if not chapters or len(chapters) <= 1:
+        return analyze_timing(audio_path, use_beat_this=use_beat_this, use_gpu=use_gpu)
+    y, sr = librosa.load(str(audio_path), sr=22050, mono=True)
+    duration_s = float(len(y)) / float(sr) if sr > 0 else 0.0
+    duration_ms = int(round(duration_s * 1000.0))
+    all_beats: list[float] = []
+    all_downs: list[float] = []
+    section_timings: list[tuple[float, float]] = []
+    bpm_weights: list[tuple[float, float]] = []
+    used_neural = False
+    ordered = sorted(chapters, key=lambda c: int(c.get("startMs", 0)))
+    for idx, ch in enumerate(ordered):
+        s_ms = max(0, int(ch.get("startMs", 0)))
+        e_ms = min(duration_ms, int(ch.get("endMs", duration_ms)))
+        if e_ms - s_ms < 1500:
+            continue
+        seg = y[int(s_ms / 1000.0 * sr) : int(e_ms / 1000.0 * sr)]
+        if seg.size < sr:
+            continue
+        res = _try_beat_this_array(seg, sr, use_gpu=use_gpu) if use_beat_this else None
+        if res is not None:
+            cb, cd = res
+            used_neural = True
+            est_bpm = 0.0
+        else:
+            cb, cd, est_bpm = _librosa_beats(seg, sr)
+        cb, cd = _calibrate_beat_phase(seg, sr, cb, cd)
+        ch_bpm, ch_off_ms = _estimate_bpm_and_offset(cb)
+        if 75.0 <= est_bpm <= 215.0 and len(cb) < 8:
+            ch_bpm = round(est_bpm, 2)
+        next_s = int(ordered[idx + 1].get("startMs", duration_ms)) if idx + 1 < len(ordered) else duration_ms
+        tp_ms = float(s_ms) + ch_off_ms
+        if tp_ms >= next_s - 50.0:
+            tp_ms = float(s_ms)
+        if section_timings and tp_ms <= section_timings[-1][0] + 50.0:
+            tp_ms = section_timings[-1][0] + 50.0
+        section_timings.append((round(tp_ms, 2), round(ch_bpm, 2)))
+        bpm_weights.append((round(ch_bpm, 2), max(1.0, (e_ms - s_ms) / 1000.0)))
+        shift_s = s_ms / 1000.0
+        for b in cb:
+            bt = round(shift_s + b, 4)
+            if not all_beats or bt - all_beats[-1] >= 0.15:
+                all_beats.append(bt)
+        for d in cd:
+            dt = round(shift_s + d, 4)
+            if not all_downs or dt - all_downs[-1] >= 0.25:
+                all_downs.append(dt)
+    if not section_timings:
+        return analyze_timing(audio_path, use_beat_this=use_beat_this, use_gpu=use_gpu)
+    bpm_weights.sort(key=lambda x: x[0])
+    total_w = sum(w for _, w in bpm_weights)
+    acc_w = 0.0
+    dom_bpm = bpm_weights[0][0]
+    for b_val, w in bpm_weights:
+        acc_w += w
+        if acc_w >= total_w * 0.5:
+            dom_bpm = b_val
+            break
+    return TimingAnalysis(
+        bpm=round(dom_bpm, 2), offset_ms=round(section_timings[0][0], 2), duration_ms=duration_ms,
+        beat_times=all_beats, downbeat_times=all_downs,
+        energy_curve=_compute_energy_curve(y, sr, bins=64),
+        preview_time_ms=_pick_preview_time_ms(y, sr, duration_s),
+        engine="beat_this-chapters" if used_neural else "librosa-chapters",
+        section_timings=section_timings,
+    )
+
+
 def analyze_timing(audio_path: Path, use_beat_this: bool = True, use_gpu: bool = True) -> TimingAnalysis:
     """Analyze audio file timing. Uses neural beat_this on GPU by default with calibrated librosa fallback."""
     y, sr = librosa.load(str(audio_path), sr=22050, mono=True)
@@ -181,6 +272,7 @@ def analyze_timing(audio_path: Path, use_beat_this: bool = True, use_gpu: bool =
     beat_times: list[float] = []
     downbeat_times: list[float] = []
     engine = "librosa"
+    est_bpm = 0.0
 
     if use_beat_this:
         res = _try_beat_this(audio_path, use_gpu=use_gpu)
@@ -189,32 +281,17 @@ def analyze_timing(audio_path: Path, use_beat_this: bool = True, use_gpu: bool =
             engine = "beat_this"
 
     if not beat_times:
-        hop = 256
-        onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop)
-        tempo, beat_frames = librosa.beat.beat_track(
-            onset_envelope=onset_env, sr=sr, hop_length=hop, units="frames"
-        )
-        beat_times = [round(float(t), 4) for t in librosa.frames_to_time(beat_frames, sr=sr, hop_length=hop)]
-        downbeat_times = beat_times[::4]
-        est_bpm = float(np.atleast_1d(tempo)[0]) if np.size(tempo) else 120.0
-    else:
-        est_bpm = 0.0
+        beat_times, downbeat_times, est_bpm = _librosa_beats(y, sr)
 
     beat_times, downbeat_times = _calibrate_beat_phase(y, sr, beat_times, downbeat_times)
     bpm, offset_ms = _estimate_bpm_and_offset(beat_times)
-    if est_bpm >= 75.0 and est_bpm <= 215.0 and len(beat_times) < 8:
+    if 75.0 <= est_bpm <= 215.0 and len(beat_times) < 8:
         bpm = round(est_bpm, 2)
 
-    energy_curve = _compute_energy_curve(y, sr, bins=64)
-    preview_time_ms = _pick_preview_time_ms(y, sr, duration_s)
-
     return TimingAnalysis(
-        bpm=bpm,
-        offset_ms=offset_ms,
-        duration_ms=duration_ms,
-        beat_times=beat_times,
-        downbeat_times=downbeat_times,
-        energy_curve=energy_curve,
-        preview_time_ms=preview_time_ms,
-        engine=engine,
+        bpm=bpm, offset_ms=offset_ms, duration_ms=duration_ms,
+        beat_times=beat_times, downbeat_times=downbeat_times,
+        energy_curve=_compute_energy_curve(y, sr, bins=64),
+        preview_time_ms=_pick_preview_time_ms(y, sr, duration_s),
+        engine=engine, section_timings=[(round(offset_ms, 2), round(bpm, 2))],
     )
