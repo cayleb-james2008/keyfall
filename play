@@ -23,9 +23,12 @@ done
 
 PYTHON_BIN="${KEYFALL_PYTHON:-}"
 if [[ -z "$PYTHON_BIN" ]]; then
-  CANDIDATE="${HOME}/Work/scratch/keyfall-ai-venv/bin/python"
-  if [[ -x "$CANDIDATE" ]]; then
-    PYTHON_BIN="$CANDIDATE"
+  XDG_VENV="${HOME}/.local/share/keyfall/venv/bin/python"
+  LEGACY_VENV="${HOME}/Work/scratch/keyfall-ai-venv/bin/python"
+  if [[ -x "$XDG_VENV" ]]; then
+    PYTHON_BIN="$XDG_VENV"
+  elif [[ -x "$LEGACY_VENV" ]]; then
+    PYTHON_BIN="$LEGACY_VENV"
   else
     PYTHON_BIN="$(command -v python3)"
   fi

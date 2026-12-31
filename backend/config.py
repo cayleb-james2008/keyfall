@@ -18,23 +18,34 @@ SKINS_DATA_DIR = Path(
     os.environ.get("KEYFALL_SKINS_DIR", str(DATA_DIR.parent / "skins"))
 ).expanduser().resolve()
 
-LOCK_PATH = Path(
-    os.environ.get("KEYFALL_ROCM_LOCK", str(Path.home() / "Work" / "scratch" / "keyfall-rocm.lock"))
-).expanduser()
+def _resolve_path(env_var: str, default_path: Path, legacy_path: Path) -> Path:
+    raw = os.environ.get(env_var)
+    if raw:
+        return Path(raw).expanduser()
+    if default_path.exists():
+        return default_path
+    if legacy_path.exists():
+        return legacy_path
+    return default_path
 
-MAPPERATORINATOR_DIR = Path(
-    os.environ.get(
-        "KEYFALL_MAPPERATORINATOR_DIR",
-        str(Path.home() / "Work" / "scratch" / "vendor" / "Mapperatorinator"),
-    )
-).expanduser()
 
-VENV_PYTHON = Path(
-    os.environ.get(
-        "KEYFALL_PYTHON",
-        str(Path.home() / "Work" / "scratch" / "keyfall-ai-venv" / "bin" / "python"),
-    )
-).expanduser()
+LOCK_PATH = _resolve_path(
+    "KEYFALL_ROCM_LOCK",
+    DATA_DIR.parent / "keyfall-gpu.lock",
+    Path.home() / "Work" / "scratch" / "keyfall-rocm.lock",
+)
+
+MAPPERATORINATOR_DIR = _resolve_path(
+    "KEYFALL_MAPPERATORINATOR_DIR",
+    DATA_DIR.parent / "vendor" / "Mapperatorinator",
+    Path.home() / "Work" / "scratch" / "vendor" / "Mapperatorinator",
+)
+
+VENV_PYTHON = _resolve_path(
+    "KEYFALL_PYTHON",
+    DATA_DIR.parent / "venv" / "bin" / "python",
+    Path.home() / "Work" / "scratch" / "keyfall-ai-venv" / "bin" / "python",
+)
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB
 MAX_OSZ_BYTES = 80 * 1024 * 1024
