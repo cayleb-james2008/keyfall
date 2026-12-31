@@ -11,9 +11,9 @@ from .chart_gates import (
     MIN_LANE_GAP_MS,
     MIN_LN_MS,
     ChartQualityMetrics,
+    all_uninherited_timings,
     audit_mania_quality,
     build_quarter_grid,
-    first_uninherited_timing,
     nearest_grid,
     parse_mania,
     percentile,
@@ -26,6 +26,7 @@ def _snap_objects(
     grid: list[float],
     snap_all: bool,
     repairs: list[str],
+    max_snap_ms: float = 65.0,
 ) -> list[tuple[int, int, int, int]]:
     if not grid:
         return objs
@@ -34,13 +35,14 @@ def _snap_objects(
     for t, col, end_ms, hs in objs:
         nt = nearest_grid(t, grid)
         dist = abs(nt - t)
-        new_t = int(round(nt)) if (snap_all or (12.0 < dist <= 65.0)) else t
+        do_snap = (dist <= max_snap_ms) if max_snap_ms < 65.0 else (snap_all or (12.0 < dist <= max_snap_ms))
+        new_t = int(round(nt)) if do_snap else t
         if new_t != t:
             snapped += 1
         new_end = new_t
         if end_ms > t:
             ne = nearest_grid(end_ms, grid)
-            cand_end = int(round(ne)) if (snap_all or abs(ne - end_ms) <= 65.0) else end_ms
+            cand_end = int(round(ne)) if (snap_all or abs(ne - end_ms) <= max_snap_ms) else end_ms
             new_end = cand_end if cand_end - new_t >= MIN_LN_MS else new_t
         out.append((max(0, new_t), col, max(new_t, new_end), hs))
     if snapped:
@@ -160,6 +162,7 @@ def repair_mania_osu(
     osu_text: str,
     beat_times_ms: list[float] | None = None,
     strict: bool = True,
+    onset_peaks_ms: list[float] | None = None,
 ) -> tuple[str, ChartQualityMetrics]:
     """Run all deterministic repair passes and return repaired .osu + final audit metrics."""
     sections, mode_int, key_count = split_osu(osu_text)
@@ -167,15 +170,20 @@ def repair_mania_osu(
         return osu_text, ChartQualityMetrics()
 
     sec_map = {name: lines for name, lines in sections}
-    offset_ms, beat_len_ms = first_uninherited_timing(sec_map.get("[TimingPoints]", []))
+    tps = all_uninherited_timings(sec_map.get("[TimingPoints]", []))
+    offset_ms, beat_len_ms = tps[0] if tps else (0.0, 500.0)
     objs = parse_mania(sec_map.get("[HitObjects]", []))
     repairs: list[str] = []
     if objs:
-        grid = build_quarter_grid(objs, offset_ms, beat_len_ms, beat_times_ms)
-        pre_errs = [abs(t - nearest_grid(t, grid)) for t, _, _, _ in objs] if grid else [0.0]
-        snap_all = percentile(pre_errs, 0.5) > MAX_BEAT_ERR_MS
-        if snap_all or beat_times_ms:
-            objs = _snap_objects(objs, grid, snap_all=snap_all, repairs=repairs)
+        grid = build_quarter_grid(objs, offset_ms, beat_len_ms, beat_times_ms, timing_points=tps)
+        if onset_peaks_ms:
+            # Onset-truth-first: preserve real swung/rubato transients; only micro-snap <=15ms.
+            objs = _snap_objects(objs, grid, snap_all=False, repairs=repairs, max_snap_ms=15.0)
+        else:
+            pre_errs = [abs(t - nearest_grid(t, grid)) for t, _, _, _ in objs] if grid else [0.0]
+            snap_all = percentile(pre_errs, 0.5) > MAX_BEAT_ERR_MS
+            if snap_all or beat_times_ms:
+                objs = _snap_objects(objs, grid, snap_all=snap_all, repairs=repairs)
         objs = _dedupe_flams(objs, repairs)
         objs = _fix_lns_and_lanes(objs, repairs)
         objs = _rebalance_lanes(objs, repairs)
@@ -193,6 +201,6 @@ def repair_mania_osu(
         else:
             out_lines.extend(lines)
     repaired_text = "\n".join(out_lines).rstrip() + "\n"
-    metrics = audit_mania_quality(repaired_text, beat_times_ms=beat_times_ms, strict=strict)
+    metrics = audit_mania_quality(repaired_text, beat_times_ms=beat_times_ms, strict=strict, onset_peaks_ms=onset_peaks_ms)
     metrics.repairs = repairs
     return repaired_text, metrics

@@ -126,9 +126,11 @@ export function useGameplayController(opts: GameplayControllerOptions) {
     };
 
     const boot = async () => {
+      hitsoundRef.current.attachContext?.(opts.audioEngine.ensureContext());
       hsExt().warmup?.();
-      await opts.audioEngine.loadUrl(session.song.audioUrl);
-      if (cancelled || !host) return;
+      let buf = await opts.audioEngine.loadUrl(session.song.audioUrl);
+      if (!buf && !cancelled) buf = await opts.audioEngine.loadUrl(session.song.audioUrl);
+      if (cancelled || !host || !buf) { if (!cancelled && !buf) console.error('[keyfall] Audio load failed:', session.song.audioUrl); return; }
       const w = host.clientWidth || window.innerWidth; const h = host.clientHeight || window.innerHeight;
       app = new Application();
       await app.init({

@@ -46,7 +46,7 @@ export function useBridgeAndKeys(opts: UseBridgeAndKeysOpts) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || !opts.selectedSong || !opts.selectedDiffId) return;
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') return;
       e.preventDefault();
       void opts.startSong(opts.selectedSong.id, opts.selectedDiffId, false);
     };

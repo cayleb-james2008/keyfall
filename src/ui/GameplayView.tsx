@@ -7,6 +7,7 @@ import { formatPulse } from '../incremental/economyMath';
 import { EditCinemaOverlay } from './EditCinemaOverlay';
 import { formatAccuracy, formatScore, gradeColor } from './format';
 import { RivalBossHud } from './RivalBossHud';
+import { releaseVideoElement } from './videoSyncController';
 import type { HudDomRefs, LiveIncrementalHudState, RivalBossConfig } from './gameplayTypes';
 
 interface GameplayViewProps {
@@ -41,6 +42,20 @@ export function GameplayView({
   const fallbackVideoRef = useRef<HTMLVideoElement | null>(null);
   const videoRef = hudDomRefs?.videoRef ?? fallbackVideoRef;
   const showVideo = visualMode === 'video' && Boolean(videoUrl);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (!showVideo || !videoUrl) {
+      releaseVideoElement(vid);
+      return;
+    }
+    vid.src = videoUrl;
+    vid.load();
+    return () => {
+      releaseVideoElement(vid);
+    };
+  }, [showVideo, videoUrl, videoRef]);
 
   useEffect(() => {
     const dialog = pauseDialogRef.current;
@@ -83,7 +98,6 @@ export function GameplayView({
         <video
           ref={videoRef}
           className="kf-gameplay-video"
-          src={videoUrl}
           muted
           loop={!videoSynced}
           playsInline

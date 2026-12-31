@@ -46,7 +46,7 @@ export function App() {
   const circuitCores = useCircuitStore((s) => s.cores);
   const beatmapCacheRef = useRef<Map<string, CachedBeatmap>>(new Map());
   const customMetaRef = useRef<CustomPlayMeta | null>(null);
-  const toastTimerRef = useRef<number>(0);
+  const toastTimerRef = useRef<number>(0); const startingRef = useRef(false);
 
   const [songs, setSongs] = useState<SongSummary[]>([]); const [health, setHealth] = useState<BackendHealth>({ online: false });
   const [activeView, setActiveView] = useState<StudioView>('play'); const [selectedSongId, setSelectedSongId] = useState<string | null>(null);
@@ -103,26 +103,26 @@ export function App() {
     selectedSong?.difficulties[0] ?? null;
 
   useEffect(() => {
-    if (activeView !== 'play') return;
+    if (activeView !== 'play' && activeView !== 'edits') return;
     if (!selectedSong || !selectedDiff || phase !== 'menu') return;
     const cached = beatmapCacheRef.current.get(selectedDiff.osuUrl);
-    if (cached) { setParsedPreview(cached.parsed); setStats(cached.stats); return; }
+    if (cached) { if (activeView === 'play') { setParsedPreview(cached.parsed); setStats(cached.stats); } return; }
     let active = true;
     void fetchBeatmapText(selectedDiff.osuUrl)
       .then((text) => {
         if (!active) return;
         const parsed = parseOsu(text); const computedStats = computeDifficultyStats(parsed);
         beatmapCacheRef.current.set(selectedDiff.osuUrl, { parsed, stats: computedStats });
-        setParsedPreview(parsed); setStats(computedStats);
+        if (activeView === 'play') { setParsedPreview(parsed); setStats(computedStats); }
       })
-      .catch(() => { if (active) { setParsedPreview(null); setStats(null); } });
+      .catch(() => { if (active && activeView === 'play') { setParsedPreview(null); setStats(null); } });
     return () => { active = false; };
   }, [selectedSong, selectedDiff, phase, activeView]);
 
   useEffect(() => {
-    if (!selectedSong || phase !== 'menu' || (activeView !== 'play' && activeView !== 'edits')) return;
-    const startMs = selectedSong.previewTimeMs || 15000;
-    setPreviewTimeMs(startMs);
+    if (phase !== 'menu' || (activeView !== 'play' && activeView !== 'edits')) { audioEngine.stopPreview(80); return; }
+    if (!selectedSong) return;
+    const startMs = selectedSong.previewTimeMs || 15000; setPreviewTimeMs(startMs);
     if (previewMuted) { audioEngine.stop(); return; }
     audioEngine.setVolumes(store.masterVolume, store.musicVolume * 0.65, false);
     void audioEngine.playPreview(selectedSong.audioUrl, startMs);
@@ -135,17 +135,20 @@ export function App() {
     const match = selectedSong.difficulties.find((d) => d.mode === nextMode); if (match) setSelectedDiffId(match.id);
   }, [selectedSong]);
   const startSong = useCallback(async (songId: string, diffId?: string, auto = false, keepRival = false): Promise<boolean> => {
+    if (startingRef.current) return false;
     const song = songs.find((s) => s.id === songId);
     const diff = song?.difficulties.find((d) => d.id === diffId) ?? song?.difficulties[0];
     if (!song || !diff) return false;
+    startingRef.current = true; audioEngine.stopPreview(60);
     try {
       const cached = beatmapCacheRef.current.get(diff.osuUrl); const beatmap = cached ? cached.parsed : parseOsu(await fetchBeatmapText(diff.osuUrl));
       if (!cached) beatmapCacheRef.current.set(diff.osuUrl, { parsed: beatmap, stats: computeDifficultyStats(beatmap) });
       if (!keepRival) circuit.clearRivalChallenge(); customMetaRef.current = null;
       setSession({ song, diffId: diff.id, diffName: diff.name, beatmap, mods: auto ? { ...store.mods, auto: true } : { ...store.mods } });
       setResult(null); setRewardSummary(null); setPhase('playing'); return true;
-    } catch { return false; }
-  }, [songs, store.mods, circuit.clearRivalChallenge]);
+    } catch (err) { console.error('[keyfall] startSong failed:', err); showToast('Could not load beatmap — try again'); return false; }
+    finally { startingRef.current = false; }
+  }, [songs, store.mods, circuit.clearRivalChallenge, showToast]);
 
   const handleChallengeRival = useCallback((era: EraNumber, overrideSongId?: string | null) => {
     void circuit.startRivalChallenge(era, songs, selectedSong, selectedDiff, startSong, overrideSongId);
@@ -194,7 +197,7 @@ export function App() {
   });
   const previewOutro = useCallback((tier?: string) => { setResult(buildPreviewOutroResult(OUTRO_TIERS.includes(tier as AccomplishmentTier) ? (tier as AccomplishmentTier) : 'all-perfect')); setPhase('outro'); }, []);
   useBridgeAndKeys({
-    phase, session, activeSkinId: activeSkin.id, aiOpen: aiOpen || activeView !== 'play' || circuit.activeCutsceneEra !== null,
+    phase, session, activeSkinId: activeSkin.id, aiOpen: aiOpen || stitchOpen || codexOpen || (activeView !== 'play' && activeView !== 'edits') || circuit.activeCutsceneEra !== null,
     skinOpen, settingsOpen, selectedSong, selectedDiffId: selectedDiff?.id ?? null,
     fpsRef: controller.fpsRef, jitterRef: controller.jitterRef, clockRef: controller.clockRef,
     getLiveSnapshot: controller.getLiveSnapshot, triggerKey: controller.triggerKey,
@@ -279,7 +282,7 @@ export function App() {
         <ResultsView
           result={result} coverUrl={session?.song.coverUrl} rewardSummary={store.circuitEnabled ? rewardSummary : null} reduceMotion={store.reduceMotion}
           onRetry={() => retrySession(false)} onWatchReplay={() => retrySession(true)}
-          onOpenCircuit={store.circuitEnabled ? () => { setPhase('menu'); handleChangeView('circuit'); } : undefined} onBack={() => { setPhase('menu'); handleChangeView('play'); }}
+          onOpenCircuit={store.circuitEnabled ? () => { setPhase('menu'); handleChangeView('circuit'); } : undefined} onBack={() => { setPhase('menu'); handleChangeView(session?.song.category === 'edit-mix' ? 'edits' : 'play'); }}
         />
       )}
       {store.circuitEnabled && <CutsceneOverlay era={circuit.activeCutsceneEra} songs={songs} reduceMotion={store.reduceMotion} volume={store.masterVolume * store.musicVolume} onClose={circuit.closeCutscene} />}

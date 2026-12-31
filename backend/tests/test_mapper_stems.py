@@ -9,7 +9,7 @@ import soundfile as sf
 
 from backend.map_qa import validate_and_repair
 from backend.mapper_stems import generate_stem_4k_chart
-from backend.timing_analyzer import analyze_timing
+from backend.timing_analyzer import analyze_chapter_timings, analyze_timing
 
 
 def _make_four_instrument_wav(path: Path, sr: int = 22050, duration_s: float = 8.0) -> Path:
@@ -132,3 +132,64 @@ def test_analyze_timing_125_bpm_click_track(tmp_path: Path) -> None:
     sf.write(str(wav), sig, sr, subtype="PCM_16")
     timing = analyze_timing(wav, use_beat_this=False)
     assert abs(timing.bpm - 125.0) <= 0.6, f"Expected ~125.0 BPM, got {timing.bpm}"
+
+
+def test_onset_truth_alignment_and_local_loudness(tmp_path: Path) -> None:
+    sr = 22050
+    dur = 16.5
+    n = int(sr * dur)
+    sig = np.zeros(n, dtype=np.float32)
+    true_onsets_ms: list[float] = []
+
+    def add_kick(t_s: float, amp: float) -> None:
+        i0 = int(t_s * sr)
+        span = min(int(0.09 * sr), n - i0)
+        tt = np.arange(span, dtype=np.float32) / sr
+        sig[i0 : i0 + span] += amp * np.sin(2 * np.pi * 90 * tt) * np.exp(-tt / 0.025)
+        true_onsets_ms.append(t_s * 1000.0)
+
+    # Ch1 (0..6s): quiet 0.25x amplitude at 100 BPM (0.6s)
+    for t_s in np.arange(0.6, 5.8, 0.6):
+        add_kick(float(t_s), 0.25)
+    # 6.0..8.5s: 2.5s complete dead silence
+    # Ch2 (8.5..16s): loud 1.0x amplitude at 150 BPM (0.4s) + syncopated hit
+    for t_s in np.arange(8.8, 15.8, 0.4):
+        add_kick(float(t_s), 1.0)
+    add_kick(11.06, 0.95)  # intentionally off-grid syncopation
+
+    wav = tmp_path / "two_chapters.wav"
+    sf.write(str(wav), sig / max(1.0, float(np.max(np.abs(sig)))) * 0.9, sr, subtype="PCM_16")
+    chapters = [{"startMs": 0, "endMs": 6000}, {"startMs": 8500, "endMs": 16500}]
+    timing = analyze_chapter_timings(wav, chapters, use_beat_this=False, use_gpu=False)
+    res = generate_stem_4k_chart(wav, "Two Chapters", "QA", timing, use_gpu=False)
+    objs = _parse_hit_objects(res.osu_text)
+    uniq_t = sorted({t for t, _, _, _ in objs})
+
+    assert any(500 <= t <= 5900 for t in uniq_t), "Quiet Chapter 1 must still receive notes"
+    assert not any(6200 <= t <= 8400 for t in uniq_t), "Dead silence gap must have zero notes"
+    errs = [min(abs(t - o) for o in true_onsets_ms) for t in uniq_t]
+    assert float(np.median(errs)) <= 15.0, f"Expected <=15ms median onset err, got {np.median(errs):.1f}ms"
+
+
+def test_analyze_chapter_timings_emits_multi_bpm(tmp_path: Path) -> None:
+    sr = 22050
+    dur = 18.0
+    n = int(sr * dur)
+    sig = np.zeros(n, dtype=np.float32)
+    for t_s in np.arange(0.3, 8.8, 0.6):  # 100 BPM
+        i0 = int(t_s * sr)
+        tt = np.arange(min(int(0.08 * sr), n - i0), dtype=np.float32) / sr
+        sig[i0 : i0 + tt.size] += 0.9 * np.sin(2 * np.pi * 95 * tt) * np.exp(-tt / 0.025)
+    for t_s in np.arange(9.2, 17.8, 0.4):  # 150 BPM
+        i0 = int(t_s * sr)
+        tt = np.arange(min(int(0.08 * sr), n - i0), dtype=np.float32) / sr
+        sig[i0 : i0 + tt.size] += 0.9 * np.sin(2 * np.pi * 95 * tt) * np.exp(-tt / 0.025)
+    wav = tmp_path / "multi_bpm.wav"
+    sf.write(str(wav), sig, sr, subtype="PCM_16")
+    chapters = [{"startMs": 0, "endMs": 9000}, {"startMs": 9000, "endMs": 18000}]
+    timing = analyze_chapter_timings(wav, chapters, use_beat_this=False, use_gpu=False)
+    assert len(timing.section_timings) == 2
+    res = generate_stem_4k_chart(wav, "Multi BPM", "QA", timing, use_gpu=False)
+    tp_section = res.osu_text.split("[TimingPoints]")[1].split("[HitObjects]")[0]
+    tp_lines = [l.strip() for l in tp_section.splitlines() if l.strip()]
+    assert len(tp_lines) == 2, f"Expected 2 TimingPoints lines, got {tp_lines}"

@@ -18,7 +18,7 @@ from .jobs import create_job, get_job, gpu_semaphore
 from .map_qa import validate_and_repair
 from .map_visuals import enrich_song_meta
 from .mapper_stems import generate_stem_4k_chart
-from .timing_analyzer import analyze_timing
+from .timing_analyzer import analyze_chapter_timings
 
 logger = logging.getLogger(__name__)
 edit_router = APIRouter()
@@ -75,10 +75,10 @@ async def _run_stitch_job(job_id: str, title: str, theme_tag: str, urls: list[st
         job.push("Stitching journey", 0.36, f"Crossfading {len(clips)} clips into 720p journey...")
         journey = await asyncio.to_thread(stitch_clips_to_journey, clips, song_dir)
         audio_path = song_dir / "audio.ogg"
-        timing = await asyncio.to_thread(analyze_timing, audio_path, True)
+        use_gpu = engine not in {"dsp", "musical-dsp", "fast"}
+        timing = await asyncio.to_thread(analyze_chapter_timings, audio_path, journey["chapters"], True, use_gpu)
         beat_ms = [b * 1000.0 for b in timing.beat_times]
 
-        use_gpu = engine not in {"dsp", "musical-dsp", "fast"}
         async with gpu_semaphore:
             job.push("Mapping Signature 4K", 0.58, "Separating stems & building instrument-locked 4K chart...")
             res = await asyncio.to_thread(
@@ -86,7 +86,10 @@ async def _run_stitch_job(job_id: str, title: str, theme_tag: str, urls: list[st
                 audio_path, title, theme_tag, timing,
                 journey["subtitles"], journey["crescendos"], use_gpu,
             )
-            qa = validate_and_repair(res.osu_text, auto_repair=True, beat_times_ms=beat_ms, enforce_gates=True, strict_gates=True)
+            qa = validate_and_repair(
+                res.osu_text, auto_repair=True, beat_times_ms=beat_ms,
+                enforce_gates=True, strict_gates=True, onset_peaks_ms=res.onset_peaks_ms,
+            )
             if not qa.valid:
                 raise RuntimeError(f"Map failed QA for Signature 4K: {', '.join(qa.issues)}")
             fname = "signature-4k.osu"

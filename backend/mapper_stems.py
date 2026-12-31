@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import librosa
@@ -24,6 +24,7 @@ class StemMapResult:
     osu_text: str
     engine: str
     stem_counts: dict[str, int]
+    onset_peaks_ms: list[float] = field(default_factory=list)
 
 
 def _butter(sig: np.ndarray, lo: float | None, hi: float | None, sr: int = SR) -> np.ndarray:
@@ -135,7 +136,7 @@ def generate_stem_4k_chart(
 ) -> StemMapResult:
     """Generate a single beat-locked, fluid 4-stem Signature 4K Mania .osu chart."""
     stems, used_gpu = _separate_with_engine(audio_path, use_gpu=use_gpu)
-    osu_text, counts = build_fluid_4k_osu(
+    osu_text, counts, onset_peaks_ms = build_fluid_4k_osu(
         title=title,
         artist=artist,
         timing=timing,
@@ -144,4 +145,4 @@ def generate_stem_4k_chart(
         crescendos=crescendos,
     )
     engine = "Keyfall 4-Stem BeatSync" if used_gpu else "Keyfall 4-Stem DSP"
-    return StemMapResult(osu_text, engine, counts)
+    return StemMapResult(osu_text, engine, counts, onset_peaks_ms)

@@ -79,7 +79,10 @@ async def run_generation_job(
             if use_single_stem:
                 job.push("Separating stems & mapping 4K", 0.35, "Building Signature 4K chart...", song_id=ingested.song_id)
                 res = await asyncio.to_thread(generate_stem_4k_chart, ingested.audio_path, ingested.title, ingested.artist, timing)
-                qa = validate_and_repair(res.osu_text, auto_repair=True, beat_times_ms=beat_ms, enforce_gates=True, strict_gates=True)
+                qa = validate_and_repair(
+                    res.osu_text, auto_repair=True, beat_times_ms=beat_ms,
+                    enforce_gates=True, strict_gates=True, onset_peaks_ms=res.onset_peaks_ms,
+                )
                 if not qa.valid:
                     raise RuntimeError(f"Generated map failed QA for Signature 4K: {', '.join(qa.issues)}")
                 (ingested.song_dir / "signature-4k.osu").write_text(qa.osu_text, encoding="utf-8")
