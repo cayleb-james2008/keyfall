@@ -19,6 +19,7 @@ from .library import export_osz_bytes, import_osz_bytes, list_library
 from .skin_forge import generate_skin_from_references, import_osk_bundle, list_skins
 from .upgrade_runner import run_upgrade_neural_job
 from .edit_routes import edit_router
+from .frontend_routes import mount_frontend
 from .video_routes import video_router
 
 config.ensure_dirs()
@@ -290,3 +291,6 @@ async def api_import_osk(file: UploadFile = File(...)) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"skin": meta}
+
+
+mount_frontend(app)
